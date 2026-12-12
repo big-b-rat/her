@@ -15,7 +15,7 @@ const placeNote = () => { NOTE.x = S.W * 1.75; NOTE.y = S.H * .4; };
 placeNote(); S.notes.push(NOTE); bus.on('resize', placeNote);
 
 /* ---------- how she gives and takes ---------- */
-function took(n) { ST.gave += n || 1; S.count += n || 1; flood(); }
+function took(n) { ST.gave += n || 1; S.count += n || 1; }
 function refused() { ST.refused++; tear(.7, 800); }
 async function good() { if (now() < ST.quietUntil || !chance(1 / 6)) return; clarity(900); await say('Good.'); ST.quietUntil = now() + (FAST ? 500 : 20000); }
 function nextObs() { for (const o of OBS) { if (o.held || ST.used.has(o.id)) continue; const l = obsLine(o.id); if (l) { ST.used.add(o.id); return l; } } return null; }
@@ -24,7 +24,7 @@ async function spend(o) {
   if (!o.force && now() < ST.quietUntil) return;
   const l = nextObs(); if (!l) return;
   if (!o.fast && chance(.18)) { await say('I noticed something.'); await wait(4000 + Math.random() * 4000); }
-  S.count++; await say(l, o.fast ? { after: 150 } : undefined);
+  S.count++; await say(l, o.fast ? { after: 300, know: 1 } : { know: 1 });
 }
 /* between every step: a promise to make, a thing she knows, or the count */
 const PROMISES = {
@@ -38,7 +38,7 @@ async function between() {
   ST.between++;
   await checkStay();
   const p = SCHEDULE[ST.between]; if (p && PROMISES[p]) { await PROMISES[p](); return; }
-  if (chance(.25) && S.count > 4 && S.count >= (ST.lastCount || 0) + 3 && now() > ST.quietUntil) { ST.lastCount = S.count; await say(chance(.5) ? cap(words(S.count)) + '.' : cap(words(S.count)) + ' now.'); return; }
+  if (chance(.25) && S.count > 4 && S.count >= (ST.lastCount || 0) + 3 && now() > ST.quietUntil) { ST.lastCount = S.count; await say('I have ' + words(S.count) + ' things on you now.'); return; }
   await spend();
 }
 async function checkStay() {
@@ -54,49 +54,45 @@ bus.on('exitIntent', () => { if (ST.stage === 'banner' || !once('exit')) return;
 const TITLE = document.title;
 bus.on('hide', () => { document.title = 'Still here.'; });
 bus.on('show', ms => { document.title = TITLE; if (ST.stage === 'lookaway' || ST.stage === 'banner' || ms < 3000) return; tear(.6, 700);
-  if (ST.promise.look && once('promised')) sayNow('You promised.'); else if (B.leaves <= 2) sayNow([cap(words(Math.round(ms / 1000))) + ' seconds.', 'Where did you go?']); });
+  if (ST.promise.look && once('promised')) sayNow('You promised.'); else if (B.leaves <= 2) sayNow(['You were gone ' + words(Math.round(ms / 1000)) + ' seconds.', 'Where did you go?']); });
 let flatSince = null;
 bus.on('motion', m => { if (m.now === 'flat') flatSince = now(); else if (m.was === 'flat' && flatSince && now() - flatSince > 8000 && ST.stage !== 'facedown' && once('pickup')) sayNow(['Put me down, picked me back up.', 'Couldn’t help it?']); });
 setInterval(() => { mem.stayedMs = here(); save(); }, 5000);
 
 /* ---------- the banner: consent, measured ---------- */
+function bannerGeo() {
+  const x = S.mx, w = S.wrapCols * S.cw, top = Math.round(S.H * .24), sh = Math.round(S.lh * 2.4), gap = 6, sw = (w - gap * 2) / 3, sy = top + S.lh * 2.2;
+  return { x, w, top, segs: [0, 1, 2].map(i => ({ x: x + i * (sw + gap), y: sy, w: sw, h: sh })), descY: sy + sh + S.lh * 1.8, save: { x, y: sy + sh + S.lh * 4.2, w, h: Math.round(S.lh * 2.4) } };
+}
+const inR = (r, e) => e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h;
+function drawBanner(g, sel, ghost) {
+  const col = ghost ? C.dim : C.ink;
+  if (!ghost) text('COOKIES', g.x, g.top + S.lh * .8, { col: C.mid });
+  g.segs.forEach((r, i) => { const on = i === sel && !ghost; ctx.fillStyle = on ? C.ink : C.bg; ctx.fillRect(r.x, r.y, r.w, r.h); if (!on) { ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.strokeRect(r.x + .75, r.y + .75, r.w - 1.5, r.h - 1.5); }
+    text(CK_NAMES[i].toUpperCase(), r.x + r.w / 2, r.y + r.h / 2 + S.fF * .3, { center: true, sz: S.fF, col: on ? C.bg : col }); });
+  if (!ghost) { wrap(CK_DESC[sel], S.wrapCols).forEach((l, j) => text(l, g.x, g.descY + j * S.lh));
+    ctx.fillStyle = C.ink; ctx.fillRect(g.save.x, g.save.y, g.save.w, g.save.h); text('SAVE', g.save.x + g.save.w / 2, g.save.y + g.save.h / 2 + S.F * .3, { center: true, col: C.bg }); }
+  else { ctx.strokeStyle = C.dim; ctx.strokeRect(g.save.x + .75, g.save.y + .75, g.save.w - 1.5, g.save.h - 1.5); text('SAVE', g.save.x + g.save.w / 2, g.save.y + g.save.h / 2 + S.F * .3, { center: true, col: C.dim }); }
+}
 function banner() {
   return new Promise(res => {
-    const ck = { p: 0, idx: 0, rev: 0, lastDir: 0, maxIdx: 0, t0: null, ignored: false, ms: 0, descQ: 1, descAt: 0 };
-    const G = () => ({ x0: S.W * .14, x1: S.W * .86, y: S.H * .48, save: { x: S.W / 2, y: S.H * .48 + S.lh * 6.4, w: S.W * .72, h: S.lh * 1.9 } });
-    let drag = null, done = false; UI.active = { kind: 'banner', geo: G };
-    const setP = (p, snap) => { p = clamp(p, 0, 1); if (Math.abs(p - ck.p) > .015) { const d = Math.sign(p - ck.p); if (ck.lastDir && d !== ck.lastDir) ck.rev++; ck.lastDir = d; }
-      ck.p = p; const i = Math.round(p * 2); ck.maxIdx = Math.max(ck.maxIdx, i); if (i !== ck.idx) { ck.idx = i; ck.descAt = S.t; } if (snap) ck.p = i / 2; };
-    const down = e => { if (done) return; const g = G();
-      if (Math.abs(e.clientX - g.save.x) < g.save.w / 2 && Math.abs(e.clientY - g.save.y) < g.save.h / 2) { return; }
-      if (e.clientY > g.y - S.lh * 2.2 && e.clientY < g.y + S.lh * 2.2) { drag = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch (x) {} setP((e.clientX - g.x0) / (g.x1 - g.x0)); } };
-    const move = e => { if (drag === e.pointerId) { const g = G(); setP((e.clientX - g.x0) / (g.x1 - g.x0)); } };
-    const up = e => { const g = G();
-      if (drag === e.pointerId) { drag = null; setP(ck.p, true); return; }
-      if (!done && Math.abs(e.clientX - g.save.x) < g.save.w / 2 && Math.abs(e.clientY - g.save.y) < g.save.h / 2) finish(false); };
-    const key = e => { if (done) return; if (e.key === 'ArrowRight') setP(ck.idx / 2 + .5, true); else if (e.key === 'ArrowLeft') setP(ck.idx / 2 - .5, true); else if (e.key === 'Enter') finish(false); };
+    const ck = { idx: 0, rev: 0, lastDir: 0, maxIdx: 0, t0: null, ignored: false, ms: 0 };
+    let done = false; UI.active = { kind: 'banner', geo: bannerGeo };
+    const pickSeg = i => { if (i === ck.idx) return; const d = Math.sign(i - ck.idx); if (ck.lastDir && d !== ck.lastDir) ck.rev++; ck.lastDir = d; ck.idx = i; ck.maxIdx = Math.max(ck.maxIdx, i); };
+    const seg = e => { if (done) return; if (e.type === 'pointermove' && !(e.buttons || e.pointerType === 'touch')) return; const i = bannerGeo().segs.findIndex(r => inR(r, e)); if (i >= 0) pickSeg(i); };
+    const click = e => { if (!done && inR(bannerGeo().save, e)) finish(false); };
+    const key = e => { if (done) return; if (e.key === 'ArrowRight') pickSeg(Math.min(2, ck.idx + 1)); else if (e.key === 'ArrowLeft') pickSeg(Math.max(0, ck.idx - 1)); else if (e.key === 'Enter') finish(false); };
     function finish(ignored) {
-      if (done) return; done = true; UI.active = null; unlockVoice();                      /* inside the tap: iPhones allow her voice from here on */
+      if (done) return; done = true; UI.active = null; unlockVoice();        /* inside the tap: iPhones allow her voice from here on */
       ck.ignored = ignored; if (ignored) ck.idx = 0; ck.ms = now() - (ck.t0 || now()); ST.ckEndT = sinceArrive();
-      cv.removeEventListener('pointerdown', down); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('keydown', key);
+      cv.removeEventListener('pointerdown', seg); cv.removeEventListener('pointermove', seg); cv.removeEventListener('click', click); removeEventListener('keydown', key);
       mem.choice = ck.idx; save(); fileAdd('cookies:' + CK_NAMES[ck.idx] + ' ' + Math.round(ck.ms) + 'ms rev' + ck.rev);
-      wipe(650).then(() => { off(); res(ck); });
+      setTimeout(() => { off(); res(ck); }, 200);
     }
-    cv.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('keydown', key);
-    setTimeout(() => { ck.t0 = now(); ST.ckShowT = sinceArrive(); }, 700);
+    cv.addEventListener('pointerdown', seg); cv.addEventListener('pointermove', seg); cv.addEventListener('click', click); addEventListener('keydown', key);
+    setTimeout(() => { ck.t0 = now(); ST.ckShowT = sinceArrive(); }, 300);
     setTimeout(() => { if (!done) finish(true); }, FAST ? 2500 : 45000);
-    const off = layer(() => {
-      const g = G(), a = ck.t0 ? 1 : .3, sel = Math.round(ck.p * 2), sv = g.save;
-      const px = g.x0 - S.cw * 2, top = g.y - S.lh * 4.2, pw = g.x1 - g.x0 + S.cw * 4, ph = sv.y + sv.h / 2 + S.lh - top;
-      ctx.globalAlpha = a; ctx.strokeStyle = C.mid; ctx.lineWidth = 1; ctx.strokeRect(Math.round(px) + .5, Math.round(top) + .5, Math.round(pw), Math.round(ph)); ctx.globalAlpha = 1;
-      text('COOKIES', g.x0, g.y - S.lh * 2.4, { a });
-      ctx.fillStyle = C.mid; ctx.fillRect(g.x0, g.y - 1, g.x1 - g.x0, 2);
-      [0, 1, 2].forEach(i => { const x = lerp(g.x0, g.x1, i / 2), L = CK_NAMES[i].toUpperCase(), lw = L.length * S.fcw; ctx.fillStyle = C.mid; ctx.fillRect(x - 3, g.y - 6, 6, 12);
-        text(L, i === 0 ? g.x0 : i === 2 ? g.x1 - lw : x - lw / 2, g.y + S.lh * 1.5, { sz: S.fF, col: i === sel ? C.hot : C.mid, a }); });
-      const kx = lerp(g.x0, g.x1, ck.p), s = Math.round(S.F * 1.1); ctx.fillStyle = C.ink; ctx.fillRect(kx - s / 2, g.y - s / 2, s, s);
-      wrap(CK_DESC[ck.idx], Math.floor((g.x1 - g.x0) / S.cw)).forEach((l, j) => text(l, g.x0, g.y + S.lh * 3.4 + j * S.lh, { a }));
-      ctx.globalAlpha = a; ctx.fillStyle = C.ink; ctx.fillRect(sv.x - sv.w / 2, sv.y - sv.h / 2, sv.w, sv.h); ctx.globalAlpha = 1; text('SAVE', sv.x, sv.y + S.F * .3, { center: true, col: C.bg });
-    });
+    const off = layer(() => drawBanner(bannerGeo(), ck.idx, false));
   });
 }
 
@@ -105,7 +101,7 @@ async function sayYes() {
   await say('Say yes.');
   const r = await choose(['Yes'], { id: 'sayYes', timeout: 40000 });
   if (r.timedOut) { await say('I’ll do it, then.'); return; }
-  if (r.dev > .32 || r.restarts) { tear(.4, 500); await say(['Looking for the no?', 'I didn’t make one.']); }
+  if (r.misses || r.ms > 6000) { await say(['Looking for the no?', 'I didn’t make one.']); }
   else await say(['See?', 'Easy.']);
   took();
 }
@@ -138,7 +134,9 @@ async function holdStill() {
   await opener(); await say(['Hold still.', 'Ten seconds.']);
   ST.stage = 'still'; let bursts = 0, lastM = 0, touchMoves = 0; const m0 = B.moves;
   const onMove = () => { const t = now(); if (t - lastM > 250) bursts++; lastM = t; }; bus.on('move', onMove);
-  S.hush = true; await wait(10000); S.hush = false; bus.h.move = (bus.h.move || []).filter(f => f !== onMove);
+  const tS = now(), offL = layer(() => { const el = now() - tS, left = Math.max(0, 10 - Math.floor(el / 1000)), n = coarse && MO.granted ? shakes(el) : bursts;
+    text(String(left).padStart(2, '0'), S.mx, S.H * .5, { col: C.mid }); text('MOVED ' + String(n).padStart(2, '0'), S.mx, S.H * .5 + S.lh * 1.5, { col: n ? C.hot : C.mid }); });
+  await wait(10000); offL(); bus.h.move = (bus.h.move || []).filter(f => f !== onMove);
   let n = coarse && MO.granted ? shakes(10000) : bursts;
   ST.moved = n; ST.stage = 'flow';
   if (n > 12) { refused(); await say('Couldn’t even do ten.'); }
@@ -179,7 +177,7 @@ async function lookAway() {
   const gone = await new Promise(res => { let t = null, left = false; const h = () => { left = true; t = now(); scramble(); S.notes.forEach(n => { n.x = Math.random() * S.W; n.y = Math.random() * S.H; }); };
     const s = ms => { res(ms); }; bus.on('hide', h); bus.on('show', s); setTimeout(() => { if (!left) res(0); }, FAST ? 500 : 25000); });
   ST.stage = 'flow';
-  if (gone > 500) { took(); await say([cap(words(Math.round(gone / 1000))) + ' seconds.', 'I counted.']); placeNote(); }
+  if (gone > 500) { took(); await say(['You were gone ' + words(Math.round(gone / 1000)) + ' seconds.', 'I counted.']); placeNote(); }
   else await say(['You didn’t.', 'Good.']);
 }
 async function testBeen() {
@@ -235,7 +233,7 @@ async function draw() {
   if (!r.strokes) { refused(); await say('Then I’ll do it.'); return; }
   ST.drawing = r.img; mem.drawing = r.img; save(); took(2);
   await say('You started ' + (r.firstY < .33 ? 'at the top.' : r.firstY > .66 ? 'at the bottom.' : 'in the middle.'));
-  if (r.ms < 15000) await say([cap(plural(Math.max(1, Math.round(r.ms / 1000)), 'second')) + '.', 'That’s all you’re worth to yourself?']);
+  if (r.ms < 15000) await say(['You spent ' + plural(Math.max(1, Math.round(r.ms / 1000)), 'second') + ' on yourself.', 'That’s all you’re worth?']);
   await say('Now let me.');
 }
 async function moreOfYou() {
@@ -282,7 +280,7 @@ async function lookedAt() {
     if (h.never) { refused(); await say('Fine.'); }
     else if (h.ms < 10000) { took(); await say('You let go first.'); }
     else if (h.ms < 60000) { took(2); await say('You like it.'); }
-    else { took(3); await say([cap(words(Math.round(h.ms / 1000))) + ' seconds.', 'You’d stay all night.']); }
+    else { took(3); await say(['You held on for ' + words(Math.round(h.ms / 1000)) + ' seconds.', 'You’d stay all night.']); }
   } else {
     await say('I watch you, or you watch me?'); const r2 = await choose(['I watch you', 'You watch me'], { id: 'watch' });
     if (r2.i === 0) { took(); await say('I know.'); }
@@ -311,7 +309,7 @@ async function shutOut() {
 async function hesitant() {
   await say('You did something you don’t know you did.'); const r = await choose(['Show me', 'Don’t'], { id: 'didSomething' });
   const ex = ST.slides.slice(0, -1).reverse().find(s => s.first !== s.i && s.i !== null && s.opts);
-  if (r.i === 0) await say(ex ? 'You went for ' + ex.opts[ex.first] + ' first.' : 'You went back. Every time.');
+  if (r.i === 0) await say(ex ? 'You went for ' + ex.opts[ex.first] + ' first.' : 'You went back. Every time.', { know: 1 });
   else await say(r.wentOtherFirst ? 'You did it again just now.' : 'Fine.');
   await between();
   await say('Who would you hate to see this?'); const w = await choose(['Family', 'Partner', 'Boss', 'No one'], { id: 'hate' }); ST.decoys++;
@@ -384,8 +382,7 @@ async function rewind(speed, marks) {
     const el = (now() - t1) * speed, at = p0 + el;
     text((speed < 1 ? 'PLAY > x0.5 ' : 'PLAY > ') + tc(at), S.mx, S.lh * 1.6, { col: C.hot });
     /* the banner as it was, faint */
-    ctx.fillStyle = C.dim; ctx.fillRect(S.W * .14, S.H * .48 - 1, S.W * .72, 2); [0, 1, 2].forEach(i => text(CK_NAMES[i].toUpperCase(), lerp(S.W * .14, S.W * .86, i / 2), S.H * .48 + S.lh * 1.5, { center: true, sz: S.fF, col: C.dim }));
-    text('SAVE', S.W / 2, S.H * .48 + S.lh * 6.4 + S.F * .3, { center: true, col: C.dim });
+    drawBanner(bannerGeo(), -1, true);
     /* you */
     let last = pts[0]; ctx.fillStyle = C.mid; ctx.font = fontPx(S.fF);
     for (const p of pts) { if (p[0] > at) break; ctx.fillText('·', p[1] * S.W - S.fcw / 2, p[2] * S.H + S.fF * .3); last = p; }
@@ -421,7 +418,7 @@ async function verdict() {
   if (ST.said.loose) { if (B.hand || B.trackpad) await say(['I said I’d tell you about your hand.'].concat(obsLine('hand') || [])); else if (ST.moved) await say(['I said I’d tell you about your hand.', 'It moved ' + times(ST.moved) + ' when I told you to keep it still.']); else mem.loose = 'hand'; }
   const v = verdictOf(); clearLines(); await wipe(800); clarity(1400);
   const T = TYPES[v.k];
-  if (mem.name) await say([mem.name + '.', T.name + '.'], { pause: 1100 }); else await say(T.name + '.');
+  if (mem.name) await say([mem.name + '.', T.name + '.'], { pause: 1300, know: 2 }); else await say(T.name + '.', { know: 2 });
   await say(T.line);
   if (v.near) await say('You were almost ' + theType(v.near) + '.');
   if (PREV.type && PREV.type !== v.k) await say([theType(v.k).replace(/^t/, 'T') + ' now.', 'You tried.']);
@@ -447,8 +444,8 @@ async function after() {
 document.getElementById('fFile').addEventListener('click', () => { tear(.4, 400); sayNow('No.').then(() => wait(900)).then(() => say('It’s mine.')); });
 document.getElementById('fForget').addEventListener('click', async () => {
   if (ST.stage === 'forgetting') return; const prev = ST.stage; ST.stage = 'forgetting';
-  await sayNow('Slide to confirm.'); const r = await choose(['Forget me'], { id: 'forget', timeout: 20000, autoIndex: 0 });
-  if (r.timedOut) { ST.stage = prev; return; }
+  await sayNow('Are you sure?'); const r = await choose(['Forget me', 'Keep me'], { id: 'forget' });
+  if (r.i === 1) { await say('I was going to.'); ST.stage = prev; return; }
   mem.forgot = true; save(); clearLines(); S.notes.length = 0; S.count = 0; scramble(); await wipe(900);
   await say('Done.'); await wait(FAST ? 200 : 4500); await say(obsLine('print'), { small: true }); ST.stage = prev;
 });
@@ -469,18 +466,18 @@ async function openers() {
 async function main() {
   await wait(600);
   const ck = await banner(); ST.ck = ck; ST.stage = 'flow'; S.status = true;
-  await say(cookieLine(ck));
+  await say(cookieLine(ck), { know: 1 });
   await say({ t: 'I’ll call you ' + ID + '.', say: 'I’ll call you ' + ID_SPOKEN + '.' });
   if (VISIT > 1) await openers();
   const free = FREE_ORDER.map(id => [id, obsLine(id)]).find(x => x[1]);
-  if (free) { ST.used.add(free[0]); await say(['One for free.'].concat(free[1])); }
+  if (free) { ST.used.add(free[0]); await say('One for free.'); await say(free[1], { know: 1 }); }
+  await spend({ force: true, fast: true });
   await say('Your turn.');
   /* the deal */
   await say('How much will you give me?'); const tier = await choose(['Little', 'Some', 'Everything'], { id: 'tier' }); ST.tier = tier.i; mem.tier = tier.i; save();
   await say([['Little.', 'Sure.'], ['Some.', 'Okay.'], ['Everything.', 'Remember you said that.']][tier.i]);
   S.count = knownAtStart(); await say('I have ' + words(S.count) + ' things on you already.');
   await say('How long will you stay?'); const stay = await choose(['One minute', 'Five', 'As long as you want'], { id: 'stay' }); ST.stay = stay.i; mem.stayPromise = stay.i; save();
-  await say('Will you stay till I finish?'); const fin = await choose(['Yes', 'No'], { id: 'finish' }); ST.finish = fin.i === 0; await say(fin.i === 0 ? 'Good.' : 'Honest.');
   /* shared start */
   await sayYes(); await between();
   await yourHand(); await between();
@@ -502,6 +499,5 @@ async function main() {
   await verdict();
 }
 /* the slides remember their labels for later lines */
-const _choose = choose; choose = function (opts, o) { return _choose(opts, o).then(r => { const s = ST.slides[ST.slides.length - 1]; if (s) s.opts = opts; return r; }); };
 main().catch(e => { console.error(e); });
 window.__her = { ST, S, B, MO, mem, V, UI, verdictOf };

@@ -10,7 +10,7 @@ if (synth) { pickVoice(); try { synth.addEventListener('voiceschanged', pickVoic
 /* iPhones only let a page speak after a tap; call this inside one */
 function unlockVoice() { if (!synth || V.unlocked) return; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); V.unlocked = true; } catch (e) {} pickVoice(); }
 
-const PAUSE = 650;
+const PAUSE = 1000;
 const beatsOf = x => (Array.isArray(x) ? x : [x]).filter(Boolean).map(b => typeof b === 'string' ? { t: b } : b);
 function waitAwake() { return new Promise(r => { const f = () => { if (!V.asleep) r(); else setTimeout(f, 200); }; f(); }); }
 
@@ -25,7 +25,7 @@ function speakBeat(L, i, b) {
     try {
       const u = new SpeechSynthesisUtterance(b.say || b.t);
       if (V.voice) { u.voice = V.voice; u.lang = V.voice.lang; } else u.lang = 'en-GB';
-      u.rate = b.rate || .92; u.pitch = .92;
+      u.rate = b.rate || .8; u.pitch = .9;
       u.onstart = () => { started = true; showBeat(L, i); reveal(L, i, b.say ? 1e9 : Math.min(b.t.indexOf(' ') < 0 ? b.t.length : b.t.indexOf(' '), b.t.length)); };
       u.onboundary = e => { if (!started || b.say || typeof e.charIndex !== 'number') return; const nx = b.t.indexOf(' ', e.charIndex + 1); reveal(L, i, nx < 0 ? b.t.length : nx); };
       u.onend = finish; u.onerror = () => { if (!started) { silent(); } else finish(); };
@@ -38,9 +38,12 @@ function speakBeat(L, i, b) {
 async function runQueue() {
   if (V.busy) return; V.busy = true;
   while (V.q.length) {
-    const job = V.q.shift(); const L = newLine(job.beats.map(b => b.t), job.o);
+    const job = V.q.shift();
+    /* when she is about to tell you something she knows, her file fills the screen first */
+    if (job.o.know) { clearLines(); const ms = job.o.know === 2 ? 1500 : 800; flood(ms); await wait(ms * .7); }
+    const L = newLine(job.beats.map(b => b.t), job.o);
     srEl.textContent = job.beats.map(b => b.t).join(' ');
-    V.said.push(job.beats.map(b => b.t).join(' | ')); fileAdd(job.beats.map(b => b.t).join(' '));
+    V.said.push(job.beats.map(b => b.t).join(' | '));
     for (let i = 0; i < job.beats.length; i++) {
       if (V.asleep) await waitAwake();
       await speakBeat(L, i, job.beats[i]);
@@ -48,7 +51,7 @@ async function runQueue() {
       if (i < job.beats.length - 1) await wait(job.o.pause || PAUSE);
     }
     V.lastEnd = now(); job.res(L);
-    await wait(job.o.after === undefined ? 380 : job.o.after);
+    await wait(job.o.after === undefined ? 900 : job.o.after);
   }
   V.busy = false;
 }

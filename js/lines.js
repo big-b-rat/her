@@ -5,30 +5,30 @@ const OBS = [
   { id: 'back', f: () => VISIT > 1 && PREV.thisSeen ? ['You came back.', 'Of course you did.', whenShort(PREV.thisSeen) + '.'] : null },
   { id: 'third', f: () => { if (VISIT < 3) return null; const bands = mem.hours.map(band); return bands.every(b => b === bands[0]) ? [cap(ordinal(VISIT)) + ' time.', 'Always ' + bands[0] + '.', 'Predictable.'] : null; } },
   { id: 'priv', f: () => X.priv ? ['A private window.', 'Nice try.', 'I remember anyway.'] : null },
-  { id: 'device', f: () => X.model ? [cap(X.model) + '.'] : iphoneKind === 'old' ? ['An older iPhone.', 'It still works, I suppose.'] : iphoneKind === 'new' ? ['A newer iPhone.', 'Naturally.'] : null },
+  { id: 'device', f: () => X.model ? ['You’re holding ' + X.model + '.'] : iphoneKind === 'old' ? ['You’re holding an older iPhone.', 'It still works, I suppose.'] : iphoneKind === 'new' ? ['You’re holding a newer iPhone.', 'Naturally.'] : null },
   { id: 'held', f: () => { if (!coarse || !MO.has) return null; const m = MO.state; return m === 'flat' ? ['Put down, flat.', 'Too much effort?'] : m === 'hand' ? ['Your hand won’t keep still.'] : m === 'walking' ? ['Walking and looking at me.', 'Careful.'] : null; } },
-  { id: 'night', f: () => isNight() ? [hm() + ' at night.', 'You should be asleep.'] : null },
-  { id: 'day', f: () => !isNight() ? [hm() + ' ' + band(nowH()) + '.', 'Nowhere to be?'] : null },
+  { id: 'night', f: () => isNight() ? ['It’s ' + hm() + ' at night where you are.', 'You should be asleep.'] : null },
+  { id: 'day', f: () => !isNight() ? ['It’s ' + hm() + ' ' + band(nowH()) + ' where you are.', 'Nowhere to be?'] : null },
   { id: 'camera', held: 'camera', f: () => X.devices && (X.devices.videoinput || X.devices.audioinput) ? ['There is ' + (X.devices.videoinput ? 'a camera' : 'a microphone') + ' pointed at you.', 'I can’t use it.', 'I only know it is there.'] : null },
   { id: 'print', held: 'forget', f: () => ['Your machine draws a little differently.', 'I’d know you anywhere.'] },
   { id: 'lowpower', f: () => X.lowPower ? ['Low power mode.', 'You should charge it.'] : null },
-  { id: 'charging', f: () => X.charging === true && X.battLevel !== null ? [X.battLevel + ' percent, and charging.', 'You’re near a wall.'] : null },
-  { id: 'battery', f: () => X.charging === false && X.battLevel !== null ? [X.battLevel + ' percent.', 'Don’t worry.', 'I won’t need all of it.'] : null },
+  { id: 'charging', f: () => X.charging === true && X.battLevel !== null ? ['Your battery is at ' + X.battLevel + ' percent, and charging.', 'You’re near a wall.'] : null },
+  { id: 'battery', f: () => X.charging === false && X.battLevel !== null ? ['Your battery is at ' + X.battLevel + ' percent.', 'Don’t worry.', 'I won’t need all of it.'] : null },
   { id: 'voices', f: () => { const n = voicesNow().length; return n > 1 ? ['Your ' + device + ' has ' + words(n) + ' voices.', 'I chose this one.'] : null; } },
   { id: 'screens', f: () => !coarse && X.screens ? ['Another screen, beside this one.', 'It can wait.'] : null },
-  { id: 'data', f: () => X.conn === 'cellular' ? ['Mobile data.', 'You’re paying for this, you know.'] : null },
+  { id: 'data', f: () => X.conn === 'cellular' ? ['You’re on mobile data.', 'You’re paying for this, you know.'] : null },
   { id: 'dnt', f: () => X.dnt ? ['You asked not to be tracked.', 'That’s nice.'] : null },
   { id: 'calm', f: () => calm ? ['You asked your screen to move less.', 'I’ll be gentle.'] : null },
   { id: 'text', f: () => X.textSize && X.textSize > 17 ? ['Your text is bigger than most.', 'Eyes alright?'] : null },
   { id: 'tabs', f: () => X.tabs > 1 ? ['You have me open twice.', 'One of me is plenty.'] : null },
-  { id: 'pages', f: () => X.pagesBefore > 1 ? [cap(words(X.pagesBefore)) + ' pages before me.', 'You took your time.'] : null },
-  { id: 'ref', f: () => X.referrer && X.referrer !== location.hostname ? [X.referrer + ', just before this.', 'Of course.'] : null },
+  { id: 'pages', f: () => X.pagesBefore > 1 ? ['You opened ' + words(X.pagesBefore) + ' pages before me.', 'You took your time.'] : null },
+  { id: 'ref', f: () => X.referrer && X.referrer !== location.hostname ? ['You were on ' + X.referrer + ', just before this.', 'Of course.'] : null },
   { id: 'adblock', f: () => X.adblock ? ['You block ads.', 'This is not an ad.', 'The only thing being sold is you. By yourself.'] : null },
   { id: 'langs', f: () => langNames.length > 1 ? ['You read ' + langNames.slice(0, -1).join(', ') + ' and ' + langNames[langNames.length - 1] + '.', 'Good for you.'] : null },
-  { id: 'dark', f: () => X.dark ? ['Dark mode.', 'As if that hides anything.'] : null },
-  { id: 'window', f: () => { if (coarse) return null; const r = innerWidth * innerHeight / Math.max(1, screen.availWidth * screen.availHeight); return r >= .8 ? ['Most of your screen.', 'Good.'] : ['Only part of your screen.', 'I don’t need much.']; } },
+  { id: 'dark', f: () => X.dark ? ['You keep everything in dark mode.', 'As if that hides anything.'] : null },
+  { id: 'window', f: () => { if (coarse) return null; const r = innerWidth * innerHeight / Math.max(1, screen.availWidth * screen.availHeight); return r >= .8 ? ['You gave me most of your screen.', 'Good.'] : ['You gave me only part of your screen.', 'I don’t need much.']; } },
   { id: 'zoom', f: () => X.scale ? (X.scale > 100 ? ['Everything’s bigger.', 'Squinting?'] : ['Everything’s smaller.', 'Fitting more in?']) : null },
-  { id: 'time', f: () => here() > 60000 ? [cap(dur(here())) + ' now.', 'Nobody’s making you stay.'] : null },
+  { id: 'time', f: () => here() > 60000 ? ['You’ve been here ' + dur(here()) + '.', 'Nobody’s making you stay.'] : null },
   { id: 'stops', f: () => B.stops >= 2 ? ['You held still ' + times(B.stops) + '.', 'Good.', 'You’re learning.'] : null },
   { id: 'leaves', f: () => B.leaves ? ['You left ' + times(B.leaves) + '.', B.leaves === 1 ? 'You came back.' : B.leaves === 2 ? 'You came back both times.' : 'You came back every time.'] : null },
   { id: 'hand', f: () => B.hand ? ['Your ' + B.hand + '.', 'Just the one.'] : B.trackpad ? ['Two fingers on a trackpad.'] : null },
@@ -51,15 +51,15 @@ function cookieLine(ck) {
     return ['Last time, ' + KEPT[last] + '.', 'Now, ' + KEPT[end] + '.', 'Changed your mind?'];
   }
   if (ignored) return ['No answer.', 'I’ll take that as a yes.'];
-  if (ck.rev >= 3) return ['Back and forth, ' + words(ck.rev) + ' times.', 'Only to choose ' + KEPT[end] + '.'];
+  if (ck.rev >= 3) return ['You went back and forth ' + words(ck.rev) + ' times.', 'Only to choose ' + KEPT[end] + '.'];
   if (end === 0 && ck.maxIdx > 0) return ['You looked at ' + KEPT[ck.maxIdx] + '.', 'Then gave me everything.', 'Good.'];
   if (end === 1 && ck.maxIdx === 2) return ['All the way to none.', 'Then back.', 'Almost brave.'];
-  if (s > 20) return [cap(words(s)) + ' seconds.', 'On a cookie banner.'];
-  if (end === 0 && s < 3) return [s.toFixed(1) + ' seconds.', 'You didn’t read it.', 'Most people don’t.'];
-  if (end === 0) return [cap(words(s)) + ' seconds of thinking.', 'Then yes to everything.'];
-  if (end === 1) return ['Only essential.', 'As if that’s up to you.'];
-  if (s < 3) return ['No, in ' + s.toFixed(1) + ' seconds.', 'Cute.', 'It changes nothing.'];
-  return ['None.', 'That’s alright.', 'It changes nothing.'];
+  if (s > 20) return ['You spent ' + words(s) + ' seconds.', 'On a cookie banner.'];
+  if (end === 0 && s < 3) return ['You agreed in ' + s.toFixed(1) + ' seconds.', 'You didn’t read it.', 'Most people don’t.'];
+  if (end === 0) return ['You thought for ' + words(s) + ' seconds.', 'Then said yes to everything.'];
+  if (end === 1) return ['You chose only essential.', 'As if that’s up to you.'];
+  if (s < 3) return ['You said no in ' + s.toFixed(1) + ' seconds.', 'Cute.', 'It changes nothing.'];
+  return ['You chose none.', 'That’s alright.', 'It changes nothing.'];
 }
 
 /* ---------- the verdict ---------- */

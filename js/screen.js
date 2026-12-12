@@ -22,7 +22,7 @@ const fontPx = px => px + 'px VT323, ui-monospace, monospace';
 
 function resize() {
   S.W = innerWidth; S.H = innerHeight; cv.width = S.W; cv.height = S.H;
-  S.F = coarse ? clamp(Math.round(S.W / 16.5), 19, 28) : clamp(Math.round(S.H / 26), 22, 36);
+  S.F = coarse ? clamp(Math.round(S.W / 16.5), 19, 28) : clamp(Math.round(S.H / 21), 26, 46);
   ctx.font = fontPx(S.F); S.cw = Math.max(6, ctx.measureText('M').width); S.lh = Math.round(S.F * 1.15);
   S.fF = Math.round(S.F * 0.72); ctx.font = fontPx(S.fF); S.fcw = Math.max(5, ctx.measureText('M').width); S.flh = Math.round(S.fF * 1.0);
   S.wrapCols = Math.max(14, Math.min(32, Math.floor((S.W - 32) / S.cw)));
@@ -32,18 +32,17 @@ addEventListener('resize', () => { resize(); bus.emit('resize'); });
 
 /* ---------- her file ---------- */
 function fileAdd(s) { if (!s) return; S.file.push(String(s)); if (S.file.length > 80) S.file.shift(); }
-/* she takes something: her file shows for a moment, one row per thing she has, then clears */
-function flood(ms) { if (S.count < 1) return; S.flood = { t0: S.t, ms: calm ? 300 : (ms || clamp(420 + S.count * 22, 420, 950)) }; }
+/* her file fills the screen, then falls away row by row, and what is left is what she says. It only happens when she is about to tell you something she knows */
+function flood(ms) { if (!S.status) return; S.flood = { t0: S.t, ms: calm ? 250 : (ms || 800) }; }
 const scramble = () => flood(700);
 function drawFlood() {
   const f = S.flood; if (!f) return; const p = (S.t - f.t0) / f.ms; if (p >= 1) { S.flood = null; return; }
-  const maxRows = Math.floor(S.H / S.lh) - 3, rows = Math.min(S.count, maxRows), cols = Math.ceil(S.W / S.cw) + 1;
-  const shown = Math.ceil(rows * clamp(p / .5, 0, 1)), gone = Math.floor(rows * clamp((p - .65) / .35, 0, 1));
-  ctx.font = fontPx(S.F);
-  for (let j = gone; j < shown; j++) {
-    const src = (S.file[(S.file.length - 1 - j + S.file.length * 4) % Math.max(1, S.file.length)] || ID) + '  ';
-    const off = Math.floor(S.t / 70 + j * 5) % src.length; let row = ''; while (row.length < cols) row += src; row = (row + row).substr(off, cols);
-    ctx.fillStyle = j === shown - 1 ? C.mid : C.dim; ctx.fillText(row, 0, S.H - (j + 2) * S.lh + S.lh * .8);
+  const rows = Math.floor(S.H / S.lh), cols = Math.ceil(S.W / S.cw) + 1; ctx.font = fontPx(S.F);
+  for (let j = 2; j < rows; j++) {
+    const h = Math.abs(Math.sin(j * 127.1 + f.t0)) % 1; if (p > .4 + h * .6) continue;
+    const src = (S.file[(j * 7) % Math.max(1, S.file.length)] || ID) + '  ';
+    const off = (Math.floor(S.t / 60) * (1 + (j % 3)) + j * 5) % src.length; let row = ''; while (row.length < cols + src.length) row += src; row = row.substr(off, cols);
+    ctx.fillStyle = h > .8 ? C.mid : C.dim; ctx.fillText(row, 0, j * S.lh + S.lh * .8);
   }
 }
 
@@ -98,12 +97,8 @@ function text(str, x, y, o) {
 /* ---------- damage and wipes ---------- */
 function tear(amount, ms) { const a = calm ? amount * .2 : amount; S.tearAmt = Math.max(S.tearAmt, a); S.tearUntil = Math.max(S.tearUntil, S.t + (ms || 400)); }
 function clarity() {}
-function wipe(ms) { return new Promise(res => { const bars = []; for (let y = 0; y < S.H; y += S.lh) bars.push({ y, d: Math.random() * .4 }); S.wipe = { t0: S.t, ms: calm ? 200 : (ms || 600), bars, res }; }); }
-function drawWipe() {
-  const w = S.wipe; if (!w) return; const p = (S.t - w.t0) / w.ms; ctx.fillStyle = C.bg;
-  for (const b of w.bars) { const k = clamp((p - b.d) / .5, 0, 1); const len = Math.min(1, k * 2) * S.W, off = k > .5 ? (k - .5) * 2 * S.W : 0; ctx.fillRect(off, b.y, len - off, S.lh); }
-  if (p >= 1.05) { S.wipe = null; w.res(); }
-}
+function wipe() { return Promise.resolve(); }
+function drawWipe() {}
 /* whole rows slide sideways by whole characters */
 function applyTear() {
   if (S.t > S.tearUntil) { S.tearAmt = 0; return; }

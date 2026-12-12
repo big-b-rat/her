@@ -6,90 +6,56 @@ function layer(fn) { S.layers.push(fn); return () => { S.layers = S.layers.filte
 function choose(options, o) {
   o = o || {};
   return new Promise(res => {
-    const t0 = now(); const n = options.length;
-    const st = { drag: null, k: { x: 0, y: 0 }, home: { x: 0, y: 0 }, path: [], nearest: -1, first: -1, back: 0, restarts: 0, maxDev: 0, hl: -1, done: false, touched: false, auto: null };
-    /* lay the answers out so they always fit: big type if there's room, smaller if not, spaced by their real widths */
+    const t0 = now(), n = options.length, labs = options.map(l => l.toUpperCase()), maxL = Math.max(...labs.map(l => l.length));
+    const st = { hover: -1, last: -1, first: -1, lean: -1, back: 0, misses: 0, done: false, picked: -1, hl: -1, start: B.ptr ? { x: B.ptr.x, y: B.ptr.y } : null, touched: false };
+    /* phone: a stack of full-width buttons in the thumb zone. laptop: a row, spread out, so the cursor has to travel */
     const geo = () => {
-      const y = S.H * (o.y || 0.66), labs = options.map(l => l.toUpperCase()), avail = S.W - 24;
-      let sz = S.F, cw = S.cw, gap = Math.max(cw * 2, 18);
-      const total = (c, g) => labs.reduce((a, l) => a + l.length * c, 0) + g * (n - 1);
-      if (total(cw, gap) > avail) { sz = S.fF; cw = S.fcw; gap = Math.max(cw * 1.4, 12); }
-      if (total(cw, gap) > avail) { gap = Math.max(6, (avail - total(cw, 0)) / Math.max(1, n - 1)); }
-      let xs;
-      if (n === 1) xs = [S.W / 2];
-      else { const want = n === 2 ? S.W * .62 : S.W * .8, tw = total(cw, gap), stretch = Math.max(0, (Math.min(want, avail) - tw) / (n - 1));
-        let x = S.W / 2 - (tw + stretch * (n - 1)) / 2; xs = labs.map(l => { const c = x + l.length * cw / 2; x += l.length * cw + gap + stretch; return c; }); }
-      return { y, xs, sz, home: { x: S.W / 2, y: S.H * (o.homeY || 0.88) }, r: Math.max(30, Math.min(S.F * 1.6, (n > 1 ? (xs[1] - xs[0]) * .55 : 99))) };
+      const rects = [], stack = coarse && n <= 4 && maxL > 2;
+      if (stack) { const w = S.wrapCols * S.cw, h = Math.round(S.lh * 2.1), gap = Math.round(S.lh * .45), top = S.H * .9 - n * h - (n - 1) * gap;
+        for (let i = 0; i < n; i++) rects.push({ x: S.mx, y: top + i * (h + gap), w, h, sz: S.F }); }
+      else { const avail = coarse ? S.W - S.mx * 2 : Math.min(S.W * .78, 1100), gap = n > 4 ? 6 : coarse ? 10 : Math.max(24, avail * .06);
+        let w = (avail - gap * (n - 1)) / n, sz = S.F; if (maxL * S.cw + S.cw > w) sz = S.fF; if (!coarse) w = Math.min(w, Math.max(maxL * S.cw + S.cw * 4, 120));
+        const span = coarse ? avail : Math.min(avail, n === 1 ? w : n === 2 ? S.W * .46 : avail), step = n > 1 ? (span - w) / (n - 1) : 0, x0 = (S.W - span) / 2, h = Math.round(S.lh * 2.1), y = S.H * .66 - h / 2;
+        for (let i = 0; i < n; i++) rects.push({ x: x0 + i * step, y, w, h, sz }); }
+      return rects;
     };
-    let G = geo(); st.k = { ...G.home };
-    UI.active = { kind: 'choose', options, geo: () => G, st };
-    const onResize = () => { G = geo(); if (!st.drag) st.k = { ...G.home }; }; bus.on('resize', onResize);
-    const near = (x, y) => { let b = -1, bd = 1e9; G.xs.forEach((ox, i) => { const d = Math.hypot(x - ox, y - G.y); if (d < bd) { bd = d; b = i; } }); return [b, bd]; };
-    const toward = x => { let b = 0, bd = 1e9; G.xs.forEach((ox, i) => { const d = Math.abs(x - ox); if (d < bd) { bd = d; b = i; } }); return b; };
-    const prog = y => clamp((G.home.y - y) / (G.home.y - G.y), 0, 1);
-    function track(x, y) {
-      st.path.push([x, y, now() - t0]); st.k = { x, y };
-      const p = prog(y);
-      if (p > .18) { const tw = toward(x), dx = Math.abs(x - G.home.x), span = Math.max(1, Math.abs(G.xs[n - 1] - G.xs[0]));
-        /* where you went first: only once your hand clearly leans one way (straight up decides nothing, unless an answer sits straight above) */
-        if (st.first < 0 && ((p > .3 && (dx > span * .14 || n % 2 === 1)) || p > .6)) st.first = tw;
-        if (st.nearest >= 0 && tw !== st.nearest && Math.abs(x - G.xs[st.nearest]) > G.r) st.back++; st.nearest = tw; }
-      if (n === 1) { const dx = Math.abs(x - G.xs[0]) / (S.W / 2); st.maxDev = Math.max(st.maxDev, dx); }
-    }
+    let G = geo(); const onResize = () => { G = geo(); }; bus.on('resize', onResize);
+    UI.active = { kind: 'choose', options, rects: () => G, sync: !!o.sync };
+    const hit = (x, y) => G.findIndex(r => x >= r.x - 4 && x <= r.x + r.w + 4 && y >= r.y - 4 && y <= r.y + r.h + 4);
+    const enter = i => { st.hover = i; if (i < 0 || i === st.last) return; if (st.last >= 0) st.back++; if (st.first < 0) st.first = i; st.last = i; };
     function finish(i, timedOut) {
-      if (st.done) return; st.done = true; off(); offR(); UI.active = null;
-      cv.removeEventListener('pointerdown', down); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); removeEventListener('keydown', key);
-      const r = { i, label: options[i], ms: now() - t0, first: st.first < 0 ? i : st.first, back: st.back, restarts: st.restarts, dev: st.maxDev, timedOut: !!timedOut, path: st.path, touched: st.touched };
-      r.wentOtherFirst = n > 1 && r.first !== i; r.slow = r.ms > 7000; r.hesitant = r.back >= 1 || r.restarts >= 1 || r.wentOtherFirst;
+      if (st.done) return; st.done = true; st.picked = i; UI.active = null;
+      cv.removeEventListener('pointerdown', down); cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerup', up); cv.removeEventListener('click', click); removeEventListener('keydown', key);
+      const first = st.first >= 0 ? st.first : st.lean >= 0 ? st.lean : i;
+      const r = { i, label: options[i], ms: now() - t0, first, back: Math.max(0, st.back - (first !== i ? 1 : 0)), restarts: 0, misses: st.misses, timedOut: !!timedOut, touched: st.touched };
+      r.wentOtherFirst = n > 1 && first !== i; r.slow = r.ms > 8000; r.hesitant = r.wentOtherFirst || r.back >= 1;
       if (o.sync) { try { o.sync(r); } catch (e) { console.error(e); } }
-      ST.slides.push({ q: o.id || options.join('/'), i, ms: Math.round(r.ms), first: r.first, back: r.back, restarts: r.restarts });
-      if (r.hesitant) { ST.backtracks += r.back + r.restarts + (r.wentOtherFirst ? 1 : 0); tear(.35, 420); }
+      ST.slides.push({ q: o.id || options.join('/'), i, ms: Math.round(r.ms), first, back: r.back, opts: options });
+      if (r.hesitant) ST.backtracks += r.back + (r.wentOtherFirst ? 1 : 0);
       if (r.slow) ST.slow++;
       fileAdd((o.id || 'q') + ':' + options[i] + ' ' + Math.round(r.ms) + 'ms');
-      setTimeout(() => res(r), 120);
+      setTimeout(() => { off(); res(r); }, 260);                 /* the answer stays lit for a moment: you see what you gave */
     }
-    function down(e) {
-      if (st.done || st.auto) return; const d = Math.hypot(e.clientX - st.k.x, e.clientY - st.k.y);
-      if (d > G.r * 1.6) return;
-      st.drag = e.pointerId; st.touched = true; try { cv.setPointerCapture(e.pointerId); } catch (x) {}
-      track(e.clientX, e.clientY); e.preventDefault();
-    }
-    function move(e) { if (st.drag !== e.pointerId) return; track(e.clientX, clamp(e.clientY, G.y - G.r, G.home.y + 10)); }
-    function up(e) {
-      if (st.drag !== e.pointerId) return; st.drag = null;
-      const [b, d] = near(st.k.x, st.k.y);
-      if (d < G.r * 1.15) { st.k = { x: G.xs[b], y: G.y }; finish(b); return; }
-      if (prog(st.k.y) > .12) st.restarts++;          /* let go halfway: back to the start, and she counted it */
-      st.k = { ...G.home };
-    }
-    function key(e) {
-      if (st.done) return;
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { st.hl = clamp((st.hl < 0 ? (e.key === 'ArrowLeft' ? n : -1) : st.hl) + (e.key === 'ArrowLeft' ? -1 : 1), 0, n - 1); e.preventDefault(); }
-      else if ((e.key === 'Enter' || e.key === ' ') && st.hl >= 0) { st.touched = true; finish(st.hl); }
-    }
-    cv.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('keydown', key);
-    const offR = () => {};
-    /* nothing for a while: her dot does it for you */
-    if (o.timeout) setTimeout(() => { if (st.done || st.touched) return; const target = o.autoIndex || 0; st.auto = { t0: now(), from: { ...st.k }, to: { x: G.xs[target], y: G.y } };
-      setTimeout(() => finish(target, true), 1400); }, FAST ? 400 : o.timeout);
+    function down(e) { if (st.done) return; st.touched = true; const i = hit(e.clientX, e.clientY); if (i < 0) st.misses++; enter(i); }
+    function move(e) { if (st.done) return; const i = hit(e.clientX, e.clientY); if (e.pointerType !== 'touch' || e.buttons || e.pressure > 0) enter(i);
+      /* laptop: which answer the cursor set off toward, before it arrived anywhere */
+      if (!coarse && st.lean < 0 && st.start) { const dx = e.clientX - st.start.x, dy = e.clientY - st.start.y, d = Math.hypot(dx, dy);
+        if (d > 110) { let b = -1, bd = 9; G.forEach((r, k) => { const vx = r.x + r.w / 2 - st.start.x, vy = r.y + r.h / 2 - st.start.y, c = Math.acos(clamp((dx * vx + dy * vy) / (d * Math.hypot(vx, vy) || 1), -1, 1)); if (c < bd) { bd = c; b = k; } }); st.lean = bd < .5 ? b : -2; } }
+      if (!st.start) st.start = { x: e.clientX, y: e.clientY }; }
+    /* a permission has to be asked inside a real tap, so those answers wait for the click itself */
+    function up(e) { if (st.done || o.sync) return; const i = hit(e.clientX, e.clientY); if (i >= 0) finish(i); else st.hover = -1; }
+    function click(e) { if (st.done) return; const i = hit(e.clientX, e.clientY); if (i >= 0) finish(i); }
+    function key(e) { if (st.done) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') { const d = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1; st.hl = clamp(st.hl < 0 ? (d < 0 ? n - 1 : 0) : st.hl + d, 0, n - 1); e.preventDefault(); }
+      else if ((e.key === 'Enter' || e.key === ' ') && st.hl >= 0) { st.touched = true; finish(st.hl); } }
+    cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move); cv.addEventListener('pointerup', up); cv.addEventListener('click', click); addEventListener('keydown', key);
+    if (o.timeout) setTimeout(() => { if (!st.done && !st.touched) finish(o.autoIndex || 0, true); }, FAST ? 400 : o.timeout);
+    const born = now();
     const off = layer(() => {
-      if (st.auto) { const p = clamp((now() - st.auto.t0) / 1300, 0, 1), e = p * p * (3 - 2 * p); st.k = { x: lerp(st.auto.from.x, st.auto.to.x, e), y: lerp(st.auto.from.y, st.auto.to.y, e) }; }
-      const engaged = st.drag !== null || st.auto, cwl = G.sz === S.F ? S.cw : S.fcw, h = Math.round(G.sz * 1.6);
-      /* the tracks: from the handle to each answer */
-      ctx.strokeStyle = C.dim; ctx.lineWidth = 1; ctx.setLineDash([2, 6]);
-      G.xs.forEach(x => { ctx.beginPath(); ctx.moveTo(G.home.x, G.home.y); ctx.lineTo(x, G.y + h / 2); ctx.stroke(); }); ctx.setLineDash([]);
-      /* your path so far */
-      if (st.path.length > 1) { ctx.fillStyle = C.mid; for (let j = 0; j < st.path.length; j += 2) ctx.fillRect(st.path[j][0] - 1, st.path[j][1] - 1, 2, 2); }
-      /* the answers: boxes; the one you're heading for inverts */
-      const heading = engaged && prog(st.k.y) > .18 ? toward(st.k.x) : -1;
-      options.forEach((lab, i) => { const L = lab.toUpperCase(), pad = Math.min(cwl * .8, n > 1 ? Math.max(3, (G.xs[1] - G.xs[0]) * .04) : cwl), w = Math.round(L.length * cwl + pad * 2), x = Math.round(G.xs[i] - w / 2), y = Math.round(G.y - h / 2);
-        const on = st.hl === i || heading === i;
-        ctx.fillStyle = on ? C.ink : C.bg; ctx.fillRect(x, y, w, h); if (!on) { ctx.strokeStyle = C.mid; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1); }
-        text(L, G.xs[i], G.y + G.sz * .3, { center: true, sz: G.sz, col: on ? C.bg : C.ink }); });
-      /* the handle */
-      const s = Math.round(S.F * 1.1), pulse = engaged ? 1 : .6 + (Math.sin(S.t / 380) * .5 + .5) * .4;
-      ctx.globalAlpha = pulse; ctx.fillStyle = C.ink; ctx.fillRect(st.k.x - s / 2, st.k.y - s / 2, s, s); ctx.globalAlpha = 1;
-      if (!engaged) { ctx.strokeStyle = C.mid; ctx.strokeRect(st.k.x - s / 2 - 4.5, st.k.y - s / 2 - 4.5, s + 9, s + 9); }
+      const a = clamp((now() - born) / 250, 0, 1);
+      G.forEach((r, i) => { const on = st.picked === i || (st.picked < 0 && (st.hover === i || st.hl === i)), x = Math.round(r.x), y = Math.round(r.y), w = Math.round(r.w), h = Math.round(r.h);
+        ctx.globalAlpha = a; ctx.fillStyle = on ? C.ink : C.bg; ctx.fillRect(x, y, w, h); if (!on) { ctx.strokeStyle = st.picked >= 0 ? C.dim : C.ink; ctx.lineWidth = 1.5; ctx.strokeRect(x + .75, y + .75, w - 1.5, h - 1.5); } ctx.globalAlpha = 1;
+        text(labs[i], x + w / 2, y + h / 2 + r.sz * .3, { center: true, sz: r.sz, col: on ? C.bg : st.picked >= 0 ? C.dim : C.ink, a }); });
     });
   });
 }
