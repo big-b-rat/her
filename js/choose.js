@@ -74,18 +74,22 @@ function choose(options, o) {
       setTimeout(() => finish(target, true), 1400); }, FAST ? 400 : o.timeout);
     const off = layer(() => {
       if (st.auto) { const p = clamp((now() - st.auto.t0) / 1300, 0, 1), e = p * p * (3 - 2 * p); st.k = { x: lerp(st.auto.from.x, st.auto.to.x, e), y: lerp(st.auto.from.y, st.auto.to.y, e) }; }
-      /* your path so far: she keeps it on screen */
-      if (st.path.length > 1) { ctx.globalAlpha = .55; ctx.fillStyle = C.dim; ctx.font = fontPx(S.fF); for (let j = 0; j < st.path.length; j += 2) ctx.fillText('·', st.path[j][0] - S.fcw / 2, st.path[j][1] + S.fF * .3); ctx.globalAlpha = 1; }
-      /* the answers: the one you're heading for decodes, the rest dissolve */
-      options.forEach((lab, i) => {
-        const d = Math.hypot(st.k.x - G.xs[i], st.k.y - G.y), engaged = st.drag !== null || st.auto;
-        const q = st.hl === i ? 1 : engaged ? clamp(1.25 - d / (S.W * .5), .15, 1) : .9;
-        text(lab.toUpperCase(), G.xs[i], G.y + G.sz * .3, { center: true, q, sz: G.sz, col: d < G.r * 1.15 ? C.hot : C.ink });
-        if (st.hl === i) text('^', G.xs[i], G.y + S.F * 1.3, { center: true });
-      });
-      /* the dot under your thumb */
-      const s = S.F * .9, pulse = st.drag === null && !st.auto ? (Math.sin(S.t / 400) * .5 + .5) * .5 + .5 : 1;
+      const engaged = st.drag !== null || st.auto, cwl = G.sz === S.F ? S.cw : S.fcw, h = Math.round(G.sz * 1.6);
+      /* the tracks: from the handle to each answer */
+      ctx.strokeStyle = C.dim; ctx.lineWidth = 1; ctx.setLineDash([2, 6]);
+      G.xs.forEach(x => { ctx.beginPath(); ctx.moveTo(G.home.x, G.home.y); ctx.lineTo(x, G.y + h / 2); ctx.stroke(); }); ctx.setLineDash([]);
+      /* your path so far */
+      if (st.path.length > 1) { ctx.fillStyle = C.mid; for (let j = 0; j < st.path.length; j += 2) ctx.fillRect(st.path[j][0] - 1, st.path[j][1] - 1, 2, 2); }
+      /* the answers: boxes; the one you're heading for inverts */
+      const heading = engaged && prog(st.k.y) > .18 ? toward(st.k.x) : -1;
+      options.forEach((lab, i) => { const L = lab.toUpperCase(), pad = Math.min(cwl * .8, n > 1 ? Math.max(3, (G.xs[1] - G.xs[0]) * .04) : cwl), w = Math.round(L.length * cwl + pad * 2), x = Math.round(G.xs[i] - w / 2), y = Math.round(G.y - h / 2);
+        const on = st.hl === i || heading === i;
+        ctx.fillStyle = on ? C.ink : C.bg; ctx.fillRect(x, y, w, h); if (!on) { ctx.strokeStyle = C.mid; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1); }
+        text(L, G.xs[i], G.y + G.sz * .3, { center: true, sz: G.sz, col: on ? C.bg : C.ink }); });
+      /* the handle */
+      const s = Math.round(S.F * 1.1), pulse = engaged ? 1 : .6 + (Math.sin(S.t / 380) * .5 + .5) * .4;
       ctx.globalAlpha = pulse; ctx.fillStyle = C.ink; ctx.fillRect(st.k.x - s / 2, st.k.y - s / 2, s, s); ctx.globalAlpha = 1;
+      if (!engaged) { ctx.strokeStyle = C.mid; ctx.strokeRect(st.k.x - s / 2 - 4.5, st.k.y - s / 2 - 4.5, s + 9, s + 9); }
     });
   });
 }
@@ -130,8 +134,7 @@ function typeIn(o) {
     cv.addEventListener('pointerdown', tapToType);
     const off0 = layer(() => {
       const v = (o.mask ? ti.value.replace(/./g, '*') : ti.value).slice(-S.wrapCols + 2); const blink = Math.floor(S.t / 450) % 2;
-      text(v + (blink ? '_' : ' '), S.W / 2, S.H * (o.y || .56), { center: true });
-      if (!ti.value) text('(type)', S.W / 2, S.H * (o.y || .56) + S.lh * 1.4, { center: true, sz: S.fF, col: C.dim });
+      const y = S.H * (o.y || .56); text('> ' + v + (blink ? '_' : ' '), S.mx, y); ctx.fillStyle = C.mid; ctx.fillRect(S.mx, y + S.lh * .35, S.wrapCols * S.cw, 1);
     });
     const off = () => { off0(); cv.removeEventListener('pointerdown', tapToType); };
   });

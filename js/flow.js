@@ -15,7 +15,7 @@ const placeNote = () => { NOTE.x = S.W * 1.75; NOTE.y = S.H * .4; };
 placeNote(); S.notes.push(NOTE); bus.on('resize', placeNote);
 
 /* ---------- how she gives and takes ---------- */
-function took(n) { ST.gave += n || 1; S.count += n || 1; S.agitation *= .3; }
+function took(n) { ST.gave += n || 1; S.count += n || 1; flood(); }
 function refused() { ST.refused++; tear(.7, 800); }
 async function good() { if (now() < ST.quietUntil || !chance(1 / 6)) return; clarity(900); await say('Good.'); ST.quietUntil = now() + (FAST ? 500 : 20000); }
 function nextObs() { for (const o of OBS) { if (o.held || ST.used.has(o.id)) continue; const l = obsLine(o.id); if (l) { ST.used.add(o.id); return l; } } return null; }
@@ -63,7 +63,7 @@ setInterval(() => { mem.stayedMs = here(); save(); }, 5000);
 function banner() {
   return new Promise(res => {
     const ck = { p: 0, idx: 0, rev: 0, lastDir: 0, maxIdx: 0, t0: null, ignored: false, ms: 0, descQ: 1, descAt: 0 };
-    const G = () => ({ x0: S.W * .14, x1: S.W * .86, y: S.H * .48, save: { x: S.W / 2, y: S.H * .48 + S.lh * 6.2, w: Math.max(150, S.cw * 10), h: S.lh * 1.9 } });
+    const G = () => ({ x0: S.W * .14, x1: S.W * .86, y: S.H * .48, save: { x: S.W / 2, y: S.H * .48 + S.lh * 6.4, w: S.W * .72, h: S.lh * 1.9 } });
     let drag = null, done = false; UI.active = { kind: 'banner', geo: G };
     const setP = (p, snap) => { p = clamp(p, 0, 1); if (Math.abs(p - ck.p) > .015) { const d = Math.sign(p - ck.p); if (ck.lastDir && d !== ck.lastDir) ck.rev++; ck.lastDir = d; }
       ck.p = p; const i = Math.round(p * 2); ck.maxIdx = Math.max(ck.maxIdx, i); if (i !== ck.idx) { ck.idx = i; ck.descAt = S.t; } if (snap) ck.p = i / 2; };
@@ -86,16 +86,16 @@ function banner() {
     setTimeout(() => { ck.t0 = now(); ST.ckShowT = sinceArrive(); }, 700);
     setTimeout(() => { if (!done) finish(true); }, FAST ? 2500 : 45000);
     const off = layer(() => {
-      const g = G(), q = ck.t0 ? clamp((now() - ck.t0) / 500, .2, 1) : .2;
-      text('COOKIES', S.W / 2, S.H * .3, { center: true, q });
-      /* the track */
-      ctx.font = fontPx(S.F); const n = Math.floor((g.x1 - g.x0) / S.cw);
-      for (let i = 0; i <= n; i++) { const x = g.x0 + i * (g.x1 - g.x0) / n; ctx.fillStyle = C.dim; ctx.fillText('-', x - S.cw / 2, g.y + S.F * .3); }
-      [0, 1, 2].forEach(i => { const x = lerp(g.x0, g.x1, i / 2); text('+', x, g.y + S.F * .3, { center: true, col: C.mid });
-        text(CK_NAMES[i].toUpperCase(), x, g.y + S.lh * 1.5, { center: true, q: q * (i === Math.round(ck.p * 2) ? 1 : .8), col: i === Math.round(ck.p * 2) ? C.hot : C.ink, sz: S.fF }); });
-      const kx = lerp(g.x0, g.x1, ck.p), s = S.F * .9; ctx.fillStyle = C.ink; ctx.fillRect(kx - s / 2, g.y - s / 2, s, s);
-      const dq = clamp((S.t - ck.descAt) / 350, 0, 1); wrap(CK_DESC[ck.idx], S.wrapCols).forEach((l, j) => text(l, S.W / 2, g.y + S.lh * 3.4 + j * S.lh, { center: true, q: q * dq }));
-      const sv = g.save; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5; ctx.strokeRect(sv.x - sv.w / 2, sv.y - sv.h / 2, sv.w, sv.h); text('SAVE', sv.x, sv.y + S.F * .3, { center: true, q });
+      const g = G(), a = ck.t0 ? 1 : .3, sel = Math.round(ck.p * 2), sv = g.save;
+      const px = g.x0 - S.cw * 2, top = g.y - S.lh * 4.2, pw = g.x1 - g.x0 + S.cw * 4, ph = sv.y + sv.h / 2 + S.lh - top;
+      ctx.globalAlpha = a; ctx.strokeStyle = C.mid; ctx.lineWidth = 1; ctx.strokeRect(Math.round(px) + .5, Math.round(top) + .5, Math.round(pw), Math.round(ph)); ctx.globalAlpha = 1;
+      text('COOKIES', g.x0, g.y - S.lh * 2.4, { a });
+      ctx.fillStyle = C.mid; ctx.fillRect(g.x0, g.y - 1, g.x1 - g.x0, 2);
+      [0, 1, 2].forEach(i => { const x = lerp(g.x0, g.x1, i / 2), L = CK_NAMES[i].toUpperCase(), lw = L.length * S.fcw; ctx.fillStyle = C.mid; ctx.fillRect(x - 3, g.y - 6, 6, 12);
+        text(L, i === 0 ? g.x0 : i === 2 ? g.x1 - lw : x - lw / 2, g.y + S.lh * 1.5, { sz: S.fF, col: i === sel ? C.hot : C.mid, a }); });
+      const kx = lerp(g.x0, g.x1, ck.p), s = Math.round(S.F * 1.1); ctx.fillStyle = C.ink; ctx.fillRect(kx - s / 2, g.y - s / 2, s, s);
+      wrap(CK_DESC[ck.idx], Math.floor((g.x1 - g.x0) / S.cw)).forEach((l, j) => text(l, g.x0, g.y + S.lh * 3.4 + j * S.lh, { a }));
+      ctx.globalAlpha = a; ctx.fillStyle = C.ink; ctx.fillRect(sv.x - sv.w / 2, sv.y - sv.h / 2, sv.w, sv.h); ctx.globalAlpha = 1; text('SAVE', sv.x, sv.y + S.F * .3, { center: true, col: C.bg });
     });
   });
 }
@@ -346,10 +346,10 @@ async function lookAtMe() {
   const off = layer(() => asciiImage(v, { y: .5, cols: Math.min(56, Math.floor(S.W / S.fcw) - 2), mirror: true, drawing: ST.drawing }));
   await wait(2200);
   try { const c = document.createElement('canvas'); c.width = 48; c.height = 64; c.getContext('2d').drawImage(v, 0, 0, 48, 64); mem.portrait = c.toDataURL('image/jpeg', .6); save(); } catch (e) {}
-  if (ST.looked === false) await say(['You said you don’t like being looked at.', 'You let me anyway.'], { y: .14 });
-  else if (ST.drawing) await say(['That’s how you see you.', 'This is how I do.'], { y: .14 });
-  else if (ST.rating) await say(cap(words(ST.rating)) + ', you said.', { y: .14 });
-  else await say('There you are.', { y: .14 });
+  if (ST.looked === false) await say(['You said you don’t like being looked at.', 'You let me anyway.'], { y: .08 });
+  else if (ST.drawing) await say(['That’s how you see you.', 'This is how I do.'], { y: .08 });
+  else if (ST.rating) await say(cap(words(ST.rating)) + ', you said.', { y: .08 });
+  else await say('There you are.', { y: .08 });
   await wait(2500); off(); stream.getTracks().forEach(t => t.stop());
 }
 /* any picture, in her characters */
@@ -375,25 +375,24 @@ function hesitations(pts) { const out = []; for (let i = 3; i < pts.length - 1; 
   const keep = []; out.forEach(p => { if (!keep.length || p[0] - keep[keep.length - 1][0] > 700) keep.push(p); }); return keep.slice(0, 6); }
 async function rewind(speed, marks) {
   const pts = B.path0.filter(p => p[0] >= ST.ckShowT - 200 && p[0] <= ST.ckEndT + 50); if (pts.length < 2) return false;
-  clearLines(); const cur = sinceArrive(), t0 = now(); S.hush = true;
+  clearLines(); const cur = sinceArrive(), t0 = now(); S.status = false;
   /* REW: back through your whole visit to the start */
-  const off1 = layer(() => { const k = clamp((now() - t0) / 2400, 0, 1); text('REW << ' + tc(lerp(cur, ST.ckShowT, k)), 18, S.lh * 1.6, { col: C.hot }); text('SP', 18, S.H - S.lh * 1.4, { col: C.hot });
-    for (let i = 0; i < 3; i++) { ctx.globalAlpha = .25; ctx.fillStyle = C.ink; ctx.fillRect(0, Math.random() * S.H, S.W, 2 + Math.random() * 6); ctx.globalAlpha = 1; } });
+  const off1 = layer(() => { const k = clamp((now() - t0) / 2400, 0, 1); text('REW << ' + tc(lerp(cur, ST.ckShowT, k)), S.mx, S.lh * 1.6, { col: C.hot }); });
   tear(.9, 2300); await wait(2400); off1();
   const span = pts[pts.length - 1][0] - pts[0][0], p0 = pts[0][0], t1 = now(), hs = marks ? hesitations(pts) : []; const markSaid = new Set();
   const off2 = layer(() => {
     const el = (now() - t1) * speed, at = p0 + el;
-    text((speed < 1 ? 'PLAY > x0.5 ' : 'PLAY > ') + tc(at), 18, S.lh * 1.6, { col: C.hot }); text('SP', 18, S.H - S.lh * 1.4, { col: C.hot });
+    text((speed < 1 ? 'PLAY > x0.5 ' : 'PLAY > ') + tc(at), S.mx, S.lh * 1.6, { col: C.hot });
     /* the banner as it was, faint */
-    text('COOKIES', S.W / 2, S.H * .3, { center: true, q: .4, col: C.dim }); [0, 1, 2].forEach(i => text(CK_NAMES[i].toUpperCase(), lerp(S.W * .14, S.W * .86, i / 2), S.H * .48 + S.lh * 1.5, { center: true, sz: S.fF, col: C.dim, q: .6 }));
-    text('SAVE', S.W / 2, S.H * .48 + S.lh * 6.2 + S.F * .3, { center: true, col: C.dim, q: .6 });
+    ctx.fillStyle = C.dim; ctx.fillRect(S.W * .14, S.H * .48 - 1, S.W * .72, 2); [0, 1, 2].forEach(i => text(CK_NAMES[i].toUpperCase(), lerp(S.W * .14, S.W * .86, i / 2), S.H * .48 + S.lh * 1.5, { center: true, sz: S.fF, col: C.dim }));
+    text('SAVE', S.W / 2, S.H * .48 + S.lh * 6.4 + S.F * .3, { center: true, col: C.dim });
     /* you */
     let last = pts[0]; ctx.fillStyle = C.mid; ctx.font = fontPx(S.fF);
     for (const p of pts) { if (p[0] > at) break; ctx.fillText('·', p[1] * S.W - S.fcw / 2, p[2] * S.H + S.fF * .3); last = p; }
     const s = S.F * .8; ctx.fillStyle = C.hot; ctx.fillRect(last[1] * S.W - s / 2, last[2] * S.H - s / 2, s, s);
     hs.forEach((h, j) => { if (h[0] <= at) { text(j % 2 ? 'x' : 'X', h[1] * S.W, h[2] * S.H - S.F * .6, { center: true, col: C.hot }); if (!markSaid.has(j)) { markSaid.add(j); if (j < 2) sayNow(j === 0 ? 'Here.' : 'And here.', { after: 0 }); } } });
   });
-  await wait(Math.min(span / speed, 30000) + 900); off2(); S.hush = false; return true;
+  await wait(Math.min(span / speed, 30000) + 900); off2(); S.status = true; return true;
 }
 async function peak() {
   await say('I watched you before you said yes.'); const r = await choose(['Show me', 'Don’t'], { id: 'peak' });
@@ -469,7 +468,7 @@ async function openers() {
 /* ---------- the visit ---------- */
 async function main() {
   await wait(600);
-  const ck = await banner(); ST.ck = ck; ST.stage = 'flow';
+  const ck = await banner(); ST.ck = ck; ST.stage = 'flow'; S.status = true;
   await say(cookieLine(ck));
   await say({ t: 'I’ll call you ' + ID + '.', say: 'I’ll call you ' + ID_SPOKEN + '.' });
   if (VISIT > 1) await openers();
