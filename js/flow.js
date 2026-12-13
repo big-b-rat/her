@@ -18,13 +18,13 @@ placeNote(); S.notes.push(NOTE); bus.on('resize', placeNote);
 function took(n) { ST.gave += n || 1; S.count += n || 1; }
 function refused() { ST.refused++; tear(.7, 800); }
 async function good() { if (now() < ST.quietUntil || !chance(1 / 6)) return; clarity(900); await say('Good.'); ST.quietUntil = now() + (FAST ? 500 : 20000); }
-function nextObs() { for (const o of OBS) { if (o.held || ST.used.has(o.id)) continue; const l = obsLine(o.id); if (l) { ST.used.add(o.id); return l; } } return null; }
+function nextObs() { for (const o of OBS) { if (o.held || ST.used.has(o.id)) continue; const l = obsLine(o.id); if (l) { ST.used.add(o.id); l.viz = obsViz(o.id); return l; } } return null; }
 async function spend(o) {
   o = o || {};
   if (!o.force && now() < ST.quietUntil) return;
   const l = nextObs(); if (!l) return;
   if (!o.fast && chance(.18)) { await say('I noticed something.'); await wait(4000 + Math.random() * 4000); }
-  S.count++; await say(l, o.fast ? { after: 300, know: 1 } : { know: 1 });
+  S.count++; await say(l, o.fast ? { after: 300, know: 1, viz: l.viz } : { know: 1, viz: l.viz });
 }
 /* between every step: a promise to make, a thing she knows, or the count */
 const PROMISES = {
@@ -38,12 +38,13 @@ async function between() {
   ST.between++;
   await checkStay();
   const p = SCHEDULE[ST.between]; if (p && PROMISES[p]) { await PROMISES[p](); return; }
-  if (chance(.25) && S.count > 4 && S.count >= (ST.lastCount || 0) + 3 && now() > ST.quietUntil) { ST.lastCount = S.count; await say('I have ' + words(S.count) + ' things on you now.'); return; }
+  if (chance(.25) && S.count > 4 && S.count >= (ST.lastCount || 0) + 3 && now() > ST.quietUntil) { ST.lastCount = S.count; await say('I have ' + words(S.count) + ' things on you now.', { viz: 'blocks' }); return; }
   await spend();
 }
 async function checkStay() {
-  if (ST.stay === 0 && here() > 60000 && once('stay')) await say('That was your minute.');
-  if (ST.stay === 1 && here() > 9 * 60000 && once('stay')) await say(['You said five.', 'It’s been ' + words(Math.floor(here() / 60000)) + '.']);
+  const el = here() - (ST.stayT0 || 0);
+  if (ST.stay === 0 && el > 60000 && once('stay')) await say('That was your minute.');
+  if (ST.stay === 1 && el > 5 * 60000 + 20000 && once('stay')) await say(['You said five.', 'It’s been ' + words(Math.floor(el / 60000)) + '.']);
 }
 const opener = () => { if (!ST.promise.obey || !chance(.3) || now() - (ST.openerT || 0) < 45000) return Promise.resolve(); ST.openerT = now(); return say('You said you would.'); };
 
@@ -135,7 +136,7 @@ async function holdStill() {
   ST.stage = 'still'; let bursts = 0, lastM = 0, touchMoves = 0; const m0 = B.moves;
   const onMove = () => { const t = now(); if (t - lastM > 250) bursts++; lastM = t; }; bus.on('move', onMove);
   const tS = now(), offL = layer(() => { const el = now() - tS, left = Math.max(0, 10 - Math.floor(el / 1000)), n = coarse && MO.granted ? shakes(el) : bursts;
-    const r0 = Math.round(S.N * .5); text(String(left).padStart(2, '0'), S.mx, rowY(r0) + BASE * S.s, { col: C.mid }); text('MOVED ' + String(n).padStart(2, '0'), S.mx, rowY(r0 + 1) + BASE * S.s, { col: n ? C.hot : C.mid }); });
+    const r0 = 5, sr = clamp(S.N - r0 - 6, 2, 4); bigText(String(left).padStart(2, '0'), S.mx, rowY(r0) + 26 * S.s, 2, C.ink); drawSeis(S.mx, rowY(r0 + 2), S.wrapCols * S.cw, S.lh * sr); text('MOVED ' + String(n).padStart(2, '0'), S.mx, rowY(r0 + 2 + sr) + BASE * S.s + 4 * S.s, { col: n ? C.hot : C.mid }); });
   await wait(10000); offL(); bus.h.move = (bus.h.move || []).filter(f => f !== onMove);
   let n = coarse && MO.granted ? shakes(10000) : bursts;
   ST.moved = n; ST.stage = 'flow';
@@ -155,7 +156,7 @@ async function where() {
     if (!geo) { refused(); await say(['Not telling where you are?', 'Fine.']); return; }
     X.geo = geo; mem.geo = geo; save(); took(); ST.perms++; await bars(); const d = km(geo, { lat: 28.6315, lon: 77.2167 });
     fileAdd(geo.lat.toFixed(4) + ',' + geo.lon.toFixed(4));
-    await say([(d < 10 ? d.toFixed(1) : n0(d)) + ' kilometres from Connaught Place.', 'Thank you for telling me.']);   /* neighbourhood line comes with the Delhi data */
+    await say([(d < 10 ? d.toFixed(1) : n0(d)) + ' kilometres from Connaught Place.', 'Thank you for telling me.'], { know: 1, viz: 'geo' });   /* neighbourhood line comes with the Delhi data */
   } else {
     await say('Where are you?'); const r = await choose(['Desk', 'Bed', 'Out'], { id: 'whereP' });
     if (r.i === 1 && MO.granted && upright() === true) { ST.lies++; tear(.5, 600); await say(['Bed?', 'You’re holding it upright.']); }
@@ -417,9 +418,9 @@ function verdictOf() {
   return { k, near, gave, hes };
 }
 async function verdict() {
-  ST.stage = 'verdict';
+  ST.stage = 'verdict'; S.stay = null;
   /* the loose end, paid off if she can */
-  if (ST.said.loose) { if (B.hand || B.trackpad) await say(['I said I’d tell you about your hand.'].concat(obsLine('hand') || [])); else if (ST.moved) await say(['I said I’d tell you about your hand.', 'It moved ' + times(ST.moved) + ' when I told you to keep it still.']); else mem.loose = 'hand'; }
+  if (ST.said.loose) { if (B.hand || B.trackpad) await say(['I said I’d tell you about your hand.'].concat(obsLine('hand') || []), { viz: obsViz('hand') }); else if (ST.moved) await say(['I said I’d tell you about your hand.', 'It moved ' + times(ST.moved) + ' when I told you to keep it still.']); else mem.loose = 'hand'; }
   const v = verdictOf(); clearLines();
   const T = TYPES[v.k];
   if (mem.name) await say([mem.name + '.', T.name + '.'], { pause: 1300, know: 2 }); else await say(T.name + '.', { know: 2 });
@@ -440,7 +441,7 @@ async function after() {
   while (true) {
     await wait(FAST ? 1500 : 150000 + Math.random() * 120000);
     if (V.busy) continue;
-    const l = nextObs(); if (l) { S.count++; await say(l); } else await say([cap(words(++S.count)) + '.', 'Still counting.']);
+    const l = nextObs(); if (l) { S.count++; await say(l, { know: 1, viz: l.viz }); } else await say([cap(words(++S.count)) + '.', 'Still counting.']);
   }
 }
 
@@ -451,7 +452,7 @@ document.getElementById('fForget').addEventListener('click', async () => {
   await sayNow('Are you sure?'); const r = await choose(['Forget me', 'Keep me'], { id: 'forget' });
   if (r.i === 1) { await say('I was going to.'); ST.stage = prev; return; }
   mem.forgot = true; save(); clearLines(); S.notes.length = 0; S.count = 0; await bars(900); flash(90);
-  await say('Done.'); await wait(FAST ? 200 : 4500); await say(obsLine('print'), { know: 1 }); ST.stage = prev;
+  await say('Done.'); await wait(FAST ? 200 : 4500); await say(obsLine('print'), { know: 1, viz: 'ident' }); ST.stage = prev;
 });
 
 /* ---------- next visit: what you owe her ---------- */
@@ -471,17 +472,18 @@ async function main() {
   flood(1300); await wait(650);
   const ck = await banner(); ST.ck = ck; ST.stage = 'flow'; S.status = true;
   await say(cookieLine(ck), { know: 1 });
-  await say({ t: 'I’ll call you ' + ID + '.', say: 'I’ll call you ' + ID_SPOKEN + '.' });
+  await say({ t: 'I’ll call you ' + ID + '.', say: 'I’ll call you ' + ID_SPOKEN + '.' }, { viz: 'ident' });
   if (VISIT > 1) await openers();
   const free = FREE_ORDER.map(id => [id, obsLine(id)]).find(x => x[1]);
-  if (free) { ST.used.add(free[0]); await say('One for free.'); await say(free[1], { know: 1 }); }
+  if (free) { ST.used.add(free[0]); await say('One for free.'); await say(free[1], { know: 1, viz: obsViz(free[0]) }); }
   await spend({ force: true, fast: true });
   await say('Your turn.');
   /* the deal */
-  await say('How much will you give me?'); const tier = await choose(['Little', 'Some', 'Everything'], { id: 'tier' }); ST.tier = tier.i; mem.tier = tier.i; save();
+  await say('How much will you give me?'); const tier = await choose(['Little', 'Some', 'Everything'], { id: 'tier', deco: (i, r, on, gone) => { const u = S.s, c = 5 * u, w = 3 * c + 2 * 2 * u, x0 = r.x + r.w - w - 4 * u, y = r.y + r.h / 2 - c / 2;
+    for (let k = 0; k < 3; k++) { const col = on ? C.bg : gone ? C.faint : C.ink; if (k <= i) vr(x0 + k * (c + 2 * u), y, c, c, col); else vframe(x0 + k * (c + 2 * u), y, c, c, col); } } }); ST.tier = tier.i; mem.tier = tier.i; save();
   await say([['Little.', 'Sure.'], ['Some.', 'Okay.'], ['Everything.', 'Remember you said that.']][tier.i]);
-  S.count = knownAtStart(); await say('I have ' + words(S.count) + ' things on you already.');
-  await say('How long will you stay?'); const stay = await choose(['One minute', 'Five', 'As long as you want'], { id: 'stay' }); ST.stay = stay.i; mem.stayPromise = stay.i; save();
+  S.count = knownAtStart(); await say('I have ' + words(S.count) + ' things on you already.', { viz: 'blocks' });
+  await say('How long will you stay?'); const stay = await choose(['One minute', 'Five', 'As long as you want'], { id: 'stay' }); ST.stay = stay.i; ST.stayT0 = here(); mem.stayPromise = stay.i; save(); if (stay.i < 2) S.stay = { limit: stay.i === 0 ? 60000 : 300000, t0: here() };
   /* shared start */
   await sayYes(); await between();
   await yourHand(); await between();

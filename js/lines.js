@@ -2,40 +2,41 @@
 'use strict';
 const device = coarse ? 'phone' : 'computer';
 const OBS = [
-  { id: 'back', f: () => VISIT > 1 && PREV.thisSeen ? ['You came back.', 'Of course you did.', whenShort(PREV.thisSeen) + '.'] : null },
-  { id: 'third', f: () => { if (VISIT < 3) return null; const bands = mem.hours.map(band); return bands.every(b => b === bands[0]) ? [cap(ordinal(VISIT)) + ' time.', 'Always ' + bands[0] + '.', 'Predictable.'] : null; } },
+  { id: 'back', viz: 'calendar', f: () => VISIT > 1 && PREV.thisSeen ? ['You came back.', 'Of course you did.', whenShort(PREV.thisSeen) + '.'] : null },
+  { id: 'third', viz: 'calendar', f: () => { if (VISIT < 3) return null; const bands = mem.hours.map(band); return bands.every(b => b === bands[0]) ? [cap(ordinal(VISIT)) + ' time.', 'Always ' + bands[0] + '.', 'Predictable.'] : null; } },
   { id: 'priv', f: () => X.priv ? ['A private window.', 'Nice try.', 'I remember anyway.'] : null },
-  { id: 'device', f: () => X.model ? ['You’re holding ' + X.model + '.'] : iphoneKind === 'old' ? ['You’re holding an older iPhone.', 'It still works, I suppose.'] : iphoneKind === 'new' ? ['You’re holding a newer iPhone.', 'Naturally.'] : null },
-  { id: 'held', f: () => { if (!coarse || !MO.has) return null; const m = MO.state; return m === 'flat' ? ['Put down, flat.', 'Too much effort?'] : m === 'hand' ? ['Your hand won’t keep still.'] : m === 'walking' ? ['Walking and looking at me.', 'Careful.'] : null; } },
-  { id: 'night', f: () => isNight() ? ['It’s ' + hm() + ' at night where you are.', 'You should be asleep.'] : null },
-  { id: 'day', f: () => !isNight() ? ['It’s ' + hm() + ' ' + band(nowH()) + ' where you are.', 'Nowhere to be?'] : null },
+  { id: 'device', viz: 'device', f: () => X.model ? ['You’re holding ' + X.model + '.'] : iphoneKind === 'old' ? ['You’re holding an older iPhone.', 'It still works, I suppose.'] : iphoneKind === 'new' ? ['You’re holding a newer iPhone.', 'Naturally.'] : null },
+  { id: 'held', viz: 'seismo', f: () => { if (!coarse || !MO.has) return null; const m = MO.state; return m === 'flat' ? ['Put down, flat.', 'Too much effort?'] : m === 'hand' ? ['Your hand won’t keep still.'] : m === 'walking' ? ['Walking and looking at me.', 'Careful.'] : null; } },
+  { id: 'night', viz: 'clock', f: () => isNight() ? ['It’s ' + hm() + ' at night where you are.', 'You should be asleep.'] : null },
+  { id: 'day', viz: 'clock', f: () => !isNight() ? ['It’s ' + hm() + ' ' + band(nowH()) + ' where you are.', 'Nowhere to be?'] : null },
   { id: 'camera', held: 'camera', f: () => X.devices && (X.devices.videoinput || X.devices.audioinput) ? ['There is ' + (X.devices.videoinput ? 'a camera' : 'a microphone') + ' pointed at you.', 'I can’t use it.', 'I only know it is there.'] : null },
-  { id: 'print', held: 'forget', f: () => ['Your machine draws a little differently.', 'I’d know you anywhere.'] },
+  { id: 'print', viz: 'ident', held: 'forget', f: () => ['Your machine draws a little differently.', 'I’d know you anywhere.'] },
   { id: 'lowpower', f: () => X.lowPower ? ['Low power mode.', 'You should charge it.'] : null },
-  { id: 'charging', f: () => X.charging === true && X.battLevel !== null ? ['Your battery is at ' + X.battLevel + ' percent, and charging.', 'You’re near a wall.'] : null },
-  { id: 'battery', f: () => X.charging === false && X.battLevel !== null ? ['Your battery is at ' + X.battLevel + ' percent.', 'Don’t worry.', 'I won’t need all of it.'] : null },
-  { id: 'voices', f: () => { const n = voicesNow().length; return n > 1 ? ['Your ' + device + ' has ' + words(n) + ' voices.', 'I chose this one.'] : null; } },
-  { id: 'screens', f: () => !coarse && X.screens ? ['Another screen, beside this one.', 'It can wait.'] : null },
-  { id: 'data', f: () => X.conn === 'cellular' ? ['You’re on mobile data.', 'You’re paying for this, you know.'] : null },
-  { id: 'dnt', f: () => X.dnt ? ['You asked not to be tracked.', 'That’s nice.'] : null },
+  { id: 'charging', viz: 'battery', f: () => X.charging === true && X.battLevel !== null ? ['Your battery is at ' + X.battLevel + ' percent, and charging.', 'You’re near a wall.'] : null },
+  { id: 'battery', viz: 'battery', f: () => X.charging === false && X.battLevel !== null ? ['Your battery is at ' + X.battLevel + ' percent.', 'Don’t worry.', 'I won’t need all of it.'] : null },
+  { id: 'voices', viz: 'voices', f: () => { const n = voicesNow().length; return n > 1 ? ['Your ' + device + ' has ' + words(n) + ' voices.', 'I chose this one.'] : null; } },
+  { id: 'screens', viz: 'screens', f: () => !coarse && X.screens ? ['Another screen, beside this one.', 'It can wait.'] : null },
+  { id: 'data', viz: 'signal', f: () => X.conn === 'cellular' ? ['You’re on mobile data.', 'You’re paying for this, you know.'] : null },
+  { id: 'dnt', viz: 'dnt', f: () => X.dnt ? ['You asked not to be tracked.', 'That’s nice.'] : null },
   { id: 'calm', f: () => calm ? ['You asked your screen to move less.', 'I’ll be gentle.'] : null },
   { id: 'text', f: () => X.textSize && X.textSize > 17 ? ['Your text is bigger than most.', 'Eyes alright?'] : null },
   { id: 'tabs', f: () => X.tabs > 1 ? ['You have me open twice.', 'One of me is plenty.'] : null },
-  { id: 'pages', f: () => X.pagesBefore > 1 ? ['You opened ' + words(X.pagesBefore) + ' pages before me.', 'You took your time.'] : null },
+  { id: 'pages', viz: 'pages', f: () => X.pagesBefore > 1 ? ['You opened ' + words(X.pagesBefore) + ' pages before me.', 'You took your time.'] : null },
   { id: 'ref', f: () => X.referrer && X.referrer !== location.hostname ? ['You were on ' + X.referrer + ', just before this.', 'Of course.'] : null },
   { id: 'adblock', f: () => X.adblock ? ['You block ads.', 'This is not an ad.', 'The only thing being sold is you. By yourself.'] : null },
   { id: 'langs', f: () => langNames.length > 1 ? ['You read ' + langNames.slice(0, -1).join(', ') + ' and ' + langNames[langNames.length - 1] + '.', 'Good for you.'] : null },
   { id: 'dark', f: () => X.dark ? ['You keep everything in dark mode.', 'As if that hides anything.'] : null },
-  { id: 'window', f: () => { if (coarse) return null; const r = innerWidth * innerHeight / Math.max(1, screen.availWidth * screen.availHeight); return r >= .8 ? ['You gave me most of your screen.', 'Good.'] : ['You gave me only part of your screen.', 'I don’t need much.']; } },
+  { id: 'window', viz: 'device', f: () => { if (coarse) return null; const r = innerWidth * innerHeight / Math.max(1, screen.availWidth * screen.availHeight); return r >= .8 ? ['You gave me most of your screen.', 'Good.'] : ['You gave me only part of your screen.', 'I don’t need much.']; } },
   { id: 'zoom', f: () => X.scale ? (X.scale > 100 ? ['Everything’s bigger.', 'Squinting?'] : ['Everything’s smaller.', 'Fitting more in?']) : null },
-  { id: 'time', f: () => here() > 60000 ? ['You’ve been here ' + dur(here()) + '.', 'Nobody’s making you stay.'] : null },
-  { id: 'stops', f: () => B.stops >= 2 ? ['You held still ' + times(B.stops) + '.', 'Good.', 'You’re learning.'] : null },
-  { id: 'leaves', f: () => B.leaves ? ['You left ' + times(B.leaves) + '.', B.leaves === 1 ? 'You came back.' : B.leaves === 2 ? 'You came back both times.' : 'You came back every time.'] : null },
-  { id: 'hand', f: () => B.hand ? ['Your ' + B.hand + '.', 'Just the one.'] : B.trackpad ? ['Two fingers on a trackpad.'] : null },
+  { id: 'time', viz: 'stopwatch', f: () => here() > 60000 ? ['You’ve been here ' + dur(here()) + '.', 'Nobody’s making you stay.'] : null },
+  { id: 'stops', viz: 'tallyStops', f: () => B.stops >= 2 ? ['You held still ' + times(B.stops) + '.', 'Good.', 'You’re learning.'] : null },
+  { id: 'leaves', viz: 'tallyLeaves', f: () => B.leaves ? ['You left ' + times(B.leaves) + '.', B.leaves === 1 ? 'You came back.' : B.leaves === 2 ? 'You came back both times.' : 'You came back every time.'] : null },
+  { id: 'hand', viz: 'tapmap', f: () => B.hand ? ['Your ' + B.hand + '.', 'Just the one.'] : B.trackpad ? ['Two fingers on a trackpad.'] : null },
 ];
 const FREE_ORDER = ['priv', 'night', 'charging', 'screens', 'ref', 'device'];
 const OBS_BY = Object.fromEntries(OBS.map(o => [o.id, o]));
 const obsLine = id => safe(() => OBS_BY[id].f(), null);
+const obsViz = id => { const o = OBS_BY[id]; if (!o || !o.viz) return null; if (o.viz === 'tapmap' && !coarse) return 'seismo'; return o.viz; };
 /* the things she has on you before you've done anything */
 const knownAtStart = () => OBS.filter(o => !o.held && o.id !== 'time' && o.id !== 'stops' && o.id !== 'leaves' && o.id !== 'hand' && obsLine(o.id)).length + 2;
 

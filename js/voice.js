@@ -41,7 +41,7 @@ async function runQueue() {
     const job = V.q.shift();
     /* when she is about to tell you something she knows, her file fills the screen first */
     if (job.o.know) { clearLines(); const big = job.o.know === 2; flood(big ? 2800 : 1600); await wait(big ? 1300 : 520); if (big) flash(90); }
-    const L = newLine(job.beats.map(b => b.t), job.o);
+    const L = newLine(job.beats.map(b => b.t), job.o); S.viz = job.o.viz ? { id: job.o.viz, t0: 0 } : null;
     srEl.textContent = job.beats.map(b => b.t).join(' ');
     V.said.push(job.beats.map(b => b.t).join(' | '));
     for (let i = 0; i < job.beats.length; i++) {

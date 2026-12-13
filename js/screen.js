@@ -212,9 +212,11 @@ function frame(t) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, S.Wb, S.Hb); ctx.setTransform(1 / S.s, 0, 0, 1 / S.s, 0, 0); ctx.textBaseline = 'alphabetic';
   drawFlood();
   drawNotes();
+  if (typeof drawViz === 'function') drawViz();
   for (const d of S.layers) { try { d(t); } catch (e) { console.error(e); } }
   drawLines();
   drawStatus();
+  if (typeof drawStay === 'function') drawStay();
   drawCursor();
   drawBars();
   present();

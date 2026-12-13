@@ -14,7 +14,7 @@ function choose(options, o) {
       const rects = [], colW = S.wrapCols * S.cw, h = snap(S.lh * 1.5), bottom = S.H - S.lh * 1.4, phone = S.W < 600;
       if (n > 4) { const per = phone ? 5 : n, gap = S.s * 2, w = snap((Math.min(colW, S.W - S.mx * 2) - gap * (per - 1)) / per), rowsN = Math.ceil(n / per), x0 = snap((S.W - (w * per + gap * (per - 1))) / 2);
         for (let i = 0; i < n; i++) rects.push({ x: x0 + (i % per) * (w + gap), y: snap(bottom - (rowsN - Math.floor(i / per)) * (h + gap)), w, h }); return rects; }
-      const w = (maxL + 2) * S.cw, gap = S.cw * (phone ? 1 : 3), total = n * w + (n - 1) * gap;
+      const w = (maxL + 2 + (o.deco ? 6 : 0)) * S.cw, gap = S.cw * (phone ? 1 : 3), total = n * w + (n - 1) * gap;
       if (!phone && total <= S.W * .92) { const x0 = snap((S.W - total) / 2), y = snap(S.H * .68 - h / 2); for (let i = 0; i < n; i++) rects.push({ x: x0 + i * (w + gap), y, w, h }); return rects; }
       const sw = phone ? colW : Math.max(w, S.cw * 14), sx = phone ? S.mx : snap((S.W - sw) / 2), g2 = snap(S.lh * .4);
       for (let i = 0; i < n; i++) rects.push({ x: sx, y: snap(bottom - (n - i) * h - (n - 1 - i) * g2), w: sw, h }); return rects;
@@ -57,7 +57,8 @@ function choose(options, o) {
         const on = st.picked === i || (st.picked < 0 && (st.hover === i || st.hl === i)), gone = st.picked >= 0 && st.picked !== i;
         box(r.x, r.y, r.w, r.h, on, gone ? C.faint : C.ink);
         const shown = Math.min(labs[i].length, Math.floor(age / 22));
-        text(labs[i].slice(0, shown), r.x + r.w / 2 - labs[i].length * S.cw / 2, r.y + r.h / 2 + 4.5 * S.s, { col: on ? C.bg : gone ? C.faint : C.ink }); });
+        text(labs[i].slice(0, shown), r.x + r.w / 2 - labs[i].length * S.cw / 2, r.y + r.h / 2 + 4.5 * S.s, { col: on ? C.bg : gone ? C.faint : C.ink });
+        if (o.deco) o.deco(i, r, on, gone); });
     });
   });
 }

@@ -73,7 +73,7 @@ const sinceArrive = () => now() - B.t0;
 function rec(x, y, kind) { const t = sinceArrive(); if (t < 90000) B.path0.push([Math.round(t), +(x / innerWidth).toFixed(4), +(y / innerHeight).toFixed(4), kind || 0]); }
 addEventListener('pointermove', e => { const t = now(); if (B.ptr) { const d = Math.hypot(e.clientX - B.ptr.x, e.clientY - B.ptr.y); if (d > 2) { if (t - B.lastMoveT > 3000 && !coarse) B.stops++; B.lastMoveT = t; B.moves++; } }
   B.ptr = { x: e.clientX, y: e.clientY }; rec(e.clientX, e.clientY, e.buttons ? 1 : 0); bus.emit('move', e); }, { passive: true });
-addEventListener('pointerdown', e => { rec(e.clientX, e.clientY, 2); if (e.pointerType === 'touch') { B.taps.push(e.clientX / innerWidth); if (B.taps.length >= 6) { const m = B.taps.slice(-12).reduce((a, b) => a + b, 0) / Math.min(12, B.taps.length);
+addEventListener('pointerdown', e => { rec(e.clientX, e.clientY, 2); if (e.pointerType === 'touch') { (B.tapPts = B.tapPts || []).push([e.clientX / innerWidth, e.clientY / innerHeight]); if (B.tapPts.length > 80) B.tapPts.shift(); B.taps.push(e.clientX / innerWidth); if (B.taps.length >= 6) { const m = B.taps.slice(-12).reduce((a, b) => a + b, 0) / Math.min(12, B.taps.length);
     B.hand = m > .58 ? 'right hand' : m < .42 ? 'left hand' : ''; } } }, { passive: true });
 addEventListener('pointerup', e => rec(e.clientX, e.clientY, 3), { passive: true });
 addEventListener('wheel', e => { if (Math.abs(e.deltaX) > 0 && !Number.isInteger(e.deltaY)) B.trackpad = true; bus.emit('scroll'); }, { passive: true });
