@@ -40,7 +40,7 @@ async function runQueue() {
   while (V.q.length) {
     const job = V.q.shift();
     /* when she is about to tell you something she knows, her file fills the screen first */
-    if (job.o.know) { clearLines(); const ms = job.o.know === 2 ? 1500 : 800; flood(ms); await wait(ms * .7); }
+    if (job.o.know) { clearLines(); const big = job.o.know === 2; flood(big ? 2800 : 1600); await wait(big ? 1300 : 520); if (big) flash(90); }
     const L = newLine(job.beats.map(b => b.t), job.o);
     srEl.textContent = job.beats.map(b => b.t).join(' ');
     V.said.push(job.beats.map(b => b.t).join(' | '));

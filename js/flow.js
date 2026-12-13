@@ -8,10 +8,10 @@ const holds = {};                                   /* the two lines she saves f
 
 /* the file the field is made of: you */
 [ID, ua, tz, langs, screen.width + 'x' + screen.height, 'dpr ' + devicePixelRatio, nav.hardwareConcurrency && nav.hardwareConcurrency + ' cores', cSig, VISIT + ' visit', new Date().toString().slice(0, 24)].forEach(fileAdd);
-S.count = 0; scramble();
+S.count = 0;
 /* the line she wrote before you got here, off at the edge of the screen */
 const NOTE = { t: 'You got here at ' + hm() + '. ' + ID + '.', x: 0, y: 0, q: 1 };
-const placeNote = () => { NOTE.x = S.W * 1.75; NOTE.y = S.H * .4; };
+const placeNote = () => { NOTE.x = S.W * 1.5; NOTE.y = rowY(Math.round(S.N * .4)) + BASE * S.s; };
 placeNote(); S.notes.push(NOTE); bus.on('resize', placeNote);
 
 /* ---------- how she gives and takes ---------- */
@@ -61,18 +61,18 @@ setInterval(() => { mem.stayedMs = here(); save(); }, 5000);
 
 /* ---------- the banner: consent, measured ---------- */
 function bannerGeo() {
-  const x = S.mx, w = S.wrapCols * S.cw, top = Math.round(S.H * .24), sh = Math.round(S.lh * 2.4), gap = 6, sw = (w - gap * 2) / 3, sy = top + S.lh * 2.2;
-  return { x, w, top, segs: [0, 1, 2].map(i => ({ x: x + i * (sw + gap), y: sy, w: sw, h: sh })), descY: sy + sh + S.lh * 1.8, save: { x, y: sy + sh + S.lh * 4.2, w, h: Math.round(S.lh * 2.4) } };
+  const x = S.mx, w = S.wrapCols * S.cw, oh = snap(S.lh * 1.5), og = snap(S.lh * .3), descRows = wrap(CK_DESC[0], S.wrapCols).length;
+  const total = S.lh * 1.5 + 3 * oh + 2 * og + S.lh * (descRows + 1) + oh, top = snap(Math.max(S.lh * 1.2, (S.H - total) / 2)), sy = top + S.lh * 1.5;
+  const descY = sy + 3 * oh + 2 * og + S.lh * .5;
+  return { x, w, top, segs: [0, 1, 2].map(i => ({ x, y: sy + i * (oh + og), w, h: oh })), descY, save: { x, y: snap(descY + S.lh * (descRows + .5)), w, h: oh } };
 }
-const inR = (r, e) => e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h;
+const inR = (r, e) => hitR(r, e.clientX, e.clientY);
 function drawBanner(g, sel, ghost) {
-  const col = ghost ? C.dim : C.ink;
-  if (!ghost) text('COOKIES', g.x, g.top + S.lh * .8, { col: C.mid });
-  g.segs.forEach((r, i) => { const on = i === sel && !ghost; ctx.fillStyle = on ? C.ink : C.bg; ctx.fillRect(r.x, r.y, r.w, r.h); if (!on) { ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.strokeRect(r.x + .75, r.y + .75, r.w - 1.5, r.h - 1.5); }
-    text(CK_NAMES[i].toUpperCase(), r.x + r.w / 2, r.y + r.h / 2 + S.fF * .3, { center: true, sz: S.fF, col: on ? C.bg : col }); });
-  if (!ghost) { wrap(CK_DESC[sel], S.wrapCols).forEach((l, j) => text(l, g.x, g.descY + j * S.lh));
-    ctx.fillStyle = C.ink; ctx.fillRect(g.save.x, g.save.y, g.save.w, g.save.h); text('SAVE', g.save.x + g.save.w / 2, g.save.y + g.save.h / 2 + S.F * .3, { center: true, col: C.bg }); }
-  else { ctx.strokeStyle = C.dim; ctx.strokeRect(g.save.x + .75, g.save.y + .75, g.save.w - 1.5, g.save.h - 1.5); text('SAVE', g.save.x + g.save.w / 2, g.save.y + g.save.h / 2 + S.F * .3, { center: true, col: C.dim }); }
+  const col = ghost ? C.faint : C.ink, mid = 4.5 * S.s;
+  if (!ghost) text('COOKIES', g.x, g.top + BASE * S.s, { col: C.mid });
+  g.segs.forEach((r, i) => { const on = i === sel && !ghost; box(r.x, r.y, r.w, r.h, on, col); text(CK_NAMES[i].toUpperCase(), r.x + S.cw, r.y + r.h / 2 + mid, { col: on ? C.bg : col }); });
+  if (!ghost) wrap(CK_DESC[sel], S.wrapCols).forEach((l, j) => text(l, g.x, g.descY + BASE * S.s + j * S.lh, { col: C.mid }));
+  box(g.save.x, g.save.y, g.save.w, g.save.h, !ghost, col); text('SAVE', g.save.x + g.save.w / 2, g.save.y + g.save.h / 2 + mid, { center: true, col: ghost ? col : C.bg });
 }
 function banner() {
   return new Promise(res => {
@@ -87,7 +87,7 @@ function banner() {
       ck.ignored = ignored; if (ignored) ck.idx = 0; ck.ms = now() - (ck.t0 || now()); ST.ckEndT = sinceArrive();
       cv.removeEventListener('pointerdown', seg); cv.removeEventListener('pointermove', seg); cv.removeEventListener('click', click); removeEventListener('keydown', key);
       mem.choice = ck.idx; save(); fileAdd('cookies:' + CK_NAMES[ck.idx] + ' ' + Math.round(ck.ms) + 'ms rev' + ck.rev);
-      setTimeout(() => { off(); res(ck); }, 200);
+      setTimeout(() => { bars(560).then(() => res(ck)); setTimeout(off, 250); }, 150);
     }
     cv.addEventListener('pointerdown', seg); cv.addEventListener('pointermove', seg); cv.addEventListener('click', click); addEventListener('keydown', key);
     setTimeout(() => { ck.t0 = now(); ST.ckShowT = sinceArrive(); }, 300);
@@ -110,13 +110,13 @@ async function yourHand() {
     await opener(); await say(['Give me a hand.', 'I’ll show you something.']);
     const r = await choose(['Allow', 'Don’t'], { id: 'hand' });
     if (r.i === 1) { refused(); await say('Keep it, then.'); return; }
-    took(); ST.perms++; await showNote(true);
+    took(); ST.perms++; await bars(); await showNote(true);
   } else {
     await opener(); await say(['Hold me properly.', 'I’ll show you something.']);
     let ask = null; const r = await choose(['Yes', 'No'], { id: 'hand', sync: x => { if (x.i === 0) ask = askMotion(); } });
     const ok = r.i === 0 && ask ? await ask : false;
     if (!ok) { refused(); await say(['Not telling?', 'I’ll guess.']); return; }
-    took(); ST.perms++; await say('Gooood.'); await showNote(false);
+    took(); ST.perms++; await bars(); await say('Gooood.'); await showNote(false);
   }
 }
 /* she moves your hand, or the view, to the line she wrote before you came */
@@ -135,7 +135,7 @@ async function holdStill() {
   ST.stage = 'still'; let bursts = 0, lastM = 0, touchMoves = 0; const m0 = B.moves;
   const onMove = () => { const t = now(); if (t - lastM > 250) bursts++; lastM = t; }; bus.on('move', onMove);
   const tS = now(), offL = layer(() => { const el = now() - tS, left = Math.max(0, 10 - Math.floor(el / 1000)), n = coarse && MO.granted ? shakes(el) : bursts;
-    text(String(left).padStart(2, '0'), S.mx, S.H * .5, { col: C.mid }); text('MOVED ' + String(n).padStart(2, '0'), S.mx, S.H * .5 + S.lh * 1.5, { col: n ? C.hot : C.mid }); });
+    const r0 = Math.round(S.N * .5); text(String(left).padStart(2, '0'), S.mx, rowY(r0) + BASE * S.s, { col: C.mid }); text('MOVED ' + String(n).padStart(2, '0'), S.mx, rowY(r0 + 1) + BASE * S.s, { col: n ? C.hot : C.mid }); });
   await wait(10000); offL(); bus.h.move = (bus.h.move || []).filter(f => f !== onMove);
   let n = coarse && MO.granted ? shakes(10000) : bursts;
   ST.moved = n; ST.stage = 'flow';
@@ -153,7 +153,7 @@ async function where() {
     let geo = null;
     if (r.i === 0 && nav.geolocation) geo = await new Promise(res => { try { nav.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => res(null), { timeout: 20000, maximumAge: 600000 }); } catch (e) { res(null); } });
     if (!geo) { refused(); await say(['Not telling where you are?', 'Fine.']); return; }
-    X.geo = geo; mem.geo = geo; save(); took(); ST.perms++; const d = km(geo, { lat: 28.6315, lon: 77.2167 });
+    X.geo = geo; mem.geo = geo; save(); took(); ST.perms++; await bars(); const d = km(geo, { lat: 28.6315, lon: 77.2167 });
     fileAdd(geo.lat.toFixed(4) + ',' + geo.lon.toFixed(4));
     await say([(d < 10 ? d.toFixed(1) : n0(d)) + ' kilometres from Connaught Place.', 'Thank you for telling me.']);   /* neighbourhood line comes with the Delhi data */
   } else {
@@ -208,7 +208,7 @@ async function secret() {
   if (ST.promise.personal) await say('You said I could.'); else await opener();
   await say('Tell me a secret.'); const r = await typeIn({ id: 'secret' });
   if (!r.text) { refused(); await say(['Nothing?', 'That’s a secret too.']); return; }
-  mem.secret = { text: r.text, at: Date.now() }; save(); ST.secret = r; took(2);
+  mem.secret = { text: r.text, at: Date.now() }; save(); ST.secret = r; took(2); await bars();
   if (r.dels >= 2 && r.shrank) await say(['You deleted it ' + times(Math.min(r.dels, 9)) + '.', 'Then wrote something shorter.']);
   else if (r.dels) await say('You deleted it ' + times(Math.min(r.dels, 9)) + '.');
   else await say('Kept.');
@@ -231,7 +231,7 @@ async function draw() {
   if (once('draw') === false) return;
   await opener(); await say('Draw yourself.'); const r = await drawPad();
   if (!r.strokes) { refused(); await say('Then I’ll do it.'); return; }
-  ST.drawing = r.img; mem.drawing = r.img; save(); took(2);
+  ST.drawing = r.img; mem.drawing = r.img; save(); took(2); await bars();
   await say('You started ' + (r.firstY < .33 ? 'at the top.' : r.firstY > .66 ? 'at the bottom.' : 'in the middle.'));
   if (r.ms < 15000) await say(['You spent ' + plural(Math.max(1, Math.round(r.ms / 1000)), 'second') + ' on yourself.', 'That’s all you’re worth?']);
   await say('Now let me.');
@@ -251,7 +251,7 @@ async function moreOfYou() {
     const stream = r.i === 0 && p ? await p.catch(() => null) : null;
     if (!stream) { refused(); await say(['Private?', 'That’s sweet.']); return; }
     took(2); ST.perms++; const v = document.getElementById('scr'); v.srcObject = stream; try { await v.play(); } catch (e) {}
-    const off = layer(() => asciiImage(v, { y: .62, cols: Math.min(60, Math.floor(S.W / S.fcw) - 4) }));
+    const off = layer(() => asciiImage(v, { y: .62, maxH: .5 }));
     await say('So that’s what you look at.'); await wait(3000); off(); stream.getTracks().forEach(t => t.stop());
   }
 }
@@ -340,29 +340,31 @@ async function lookAtMe() {
     return;
   }
   took(3); ST.perms++; const v = document.getElementById('cam'); v.srcObject = stream; try { await v.play(); } catch (e) {}
-  clearLines(); await wipe(500);
-  const off = layer(() => asciiImage(v, { y: .5, cols: Math.min(56, Math.floor(S.W / S.fcw) - 2), mirror: true, drawing: ST.drawing }));
+  clearLines(); await bars(700); flash(80);
+  const off = layer(() => asciiImage(v, { y: .56, mirror: true, drawing: ST.drawing }));
   await wait(2200);
   try { const c = document.createElement('canvas'); c.width = 48; c.height = 64; c.getContext('2d').drawImage(v, 0, 0, 48, 64); mem.portrait = c.toDataURL('image/jpeg', .6); save(); } catch (e) {}
-  if (ST.looked === false) await say(['You said you don’t like being looked at.', 'You let me anyway.'], { y: .08 });
-  else if (ST.drawing) await say(['That’s how you see you.', 'This is how I do.'], { y: .08 });
-  else if (ST.rating) await say(cap(words(ST.rating)) + ', you said.', { y: .08 });
-  else await say('There you are.', { y: .08 });
+  if (ST.looked === false) await say(['You said you don’t like being looked at.', 'You let me anyway.'], { y: .06 });
+  else if (ST.drawing) await say(['That’s how you see you.', 'This is how I do.'], { y: .06 });
+  else if (ST.rating) await say(cap(words(ST.rating)) + ', you said.', { y: .06 });
+  else await say('There you are.', { y: .06 });
   await wait(2500); off(); stream.getTracks().forEach(t => t.stop());
 }
-/* any picture, in her characters */
-const RAMP = ' .:-=+*#%@';
+/* any picture, the way her screen can show it: one bit per pixel, dithered */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const sampler = document.createElement('canvas'), sx = sampler.getContext('2d', { willReadFrequently: true });
 const drawingImg = new Image(); let drawingSrc = null;
 function asciiImage(src, o) {
-  const cols = o.cols, vw = src.videoWidth || 4, vh = src.videoHeight || 3, rows = Math.max(8, Math.round(cols * (vh / vw) * (S.fcw / S.flh)));
-  if (!src.videoWidth) return; sampler.width = cols; sampler.height = rows;
-  sx.save(); if (o.mirror) { sx.translate(cols, 0); sx.scale(-1, 1); } sx.drawImage(src, 0, 0, cols, rows); sx.restore();
-  const d = sx.getImageData(0, 0, cols, rows).data; const x0 = S.W / 2 - cols * S.fcw / 2, y0 = S.H * o.y - rows * S.flh / 2;
-  ctx.font = fontPx(S.fF);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const k = (j * cols + i) * 4, l = (d[k] * .3 + d[k + 1] * .59 + d[k + 2] * .11) / 255;
-    const ch = RAMP[Math.min(RAMP.length - 1, Math.floor(l * RAMP.length))]; if (ch === ' ') continue; ctx.fillStyle = l > .7 ? C.hot : l > .4 ? C.ink : C.mid; ctx.fillText(ch, x0 + i * S.fcw, y0 + j * S.flh); }
-  if (o.drawing) { if (drawingSrc !== o.drawing) { drawingImg.src = o.drawing; drawingSrc = o.drawing; } if (drawingImg.complete) { ctx.globalAlpha = .8; const w = Math.min(S.W * .3, 160), h = w * drawingImg.height / drawingImg.width; ctx.drawImage(drawingImg, 12, S.H - h - 60, w, h); ctx.globalAlpha = 1; } }
+  if (!src.videoWidth) return; const ar = src.videoWidth / src.videoHeight; let w = Math.floor(S.Wb * .9), h = Math.round(w / ar); const maxH = Math.floor(S.Hb * (o.maxH || .56)); if (h > maxH) { h = maxH; w = Math.round(h * ar); }
+  if (sampler.width !== w || sampler.height !== h) { sampler.width = w; sampler.height = h; }
+  sx.save(); if (o.mirror) { sx.translate(w, 0); sx.scale(-1, 1); } sx.drawImage(src, 0, 0, w, h); sx.restore();
+  const im = sx.getImageData(0, 0, w, h), d = im.data;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 4, l = Math.pow((d[k] * .3 + d[k + 1] * .59 + d[k + 2] * .11) / 255, .85), th = (BAYER[(j & 3) * 4 + (i & 3)] + .5) / 16;
+    if (l > th) { const hot = l > .82; d[k] = 255; d[k + 1] = hot ? 196 : 46; d[k + 2] = hot ? 226 : 142; d[k + 3] = 255; } else { d[k] = 5; d[k + 1] = 0; d[k + 2] = 6; d[k + 3] = 255; } }
+  sx.putImageData(im, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sampler, snap((S.W - w * S.s) / 2), snap(S.H * o.y - h * S.s / 2), w * S.s, h * S.s);
+  if (o.drawing) { if (drawingSrc !== o.drawing) { drawingImg.src = o.drawing; drawingSrc = o.drawing; } if (drawingImg.complete && drawingImg.width) { const dw = snap(S.W * .3), dh = snap(dw * drawingImg.height / drawingImg.width), dx = S.mx, dy = snap(S.H - dh - S.lh * 1.2);
+      box(dx, dy, dw, dh, false, C.mid); ctx.drawImage(drawingImg, dx, dy, dw, dh); } }
 }
 
 /* ---------- the peak: she rewinds you ---------- */
@@ -374,20 +376,22 @@ function hesitations(pts) { const out = []; for (let i = 3; i < pts.length - 1; 
 async function rewind(speed, marks) {
   const pts = B.path0.filter(p => p[0] >= ST.ckShowT - 200 && p[0] <= ST.ckEndT + 50); if (pts.length < 2) return false;
   clearLines(); const cur = sinceArrive(), t0 = now(); S.status = false;
-  /* REW: back through your whole visit to the start */
-  const off1 = layer(() => { const k = clamp((now() - t0) / 2400, 0, 1); text('REW << ' + tc(lerp(cur, ST.ckShowT, k)), S.mx, S.lh * 1.6, { col: C.hot }); });
-  tear(.9, 2300); await wait(2400); off1();
+  /* REW: back through the whole visit. Everything she said runs past, backwards */
+  const said = V.said.slice().reverse(), REWMS = 2800;
+  const off1 = layer(() => { const k = clamp((now() - t0) / REWMS, 0, 1); text('REW << ' + tc(lerp(cur, ST.ckShowT, k * k)), S.mx, BASE * S.s + S.lh, { col: C.hot }); text('SP', S.mx, rowY(S.N - 2) + BASE * S.s, { col: C.hot });
+    const l = said[Math.min(said.length - 1, Math.floor(k * said.length))]; if (l) wrap(l.replace(/ \| /g, ' '), S.wrapCols).slice(0, 4).forEach((r, j) => text(r, S.mx, rowY(4 + j) + BASE * S.s, { col: C.mid })); });
+  S.vhs = 1; await wait(REWMS); S.vhs = 0; off1(); flash(70);
   const span = pts[pts.length - 1][0] - pts[0][0], p0 = pts[0][0], t1 = now(), hs = marks ? hesitations(pts) : []; const markSaid = new Set();
   const off2 = layer(() => {
     const el = (now() - t1) * speed, at = p0 + el;
-    text((speed < 1 ? 'PLAY > x0.5 ' : 'PLAY > ') + tc(at), S.mx, S.lh * 1.6, { col: C.hot });
+    text((speed < 1 ? 'SLOW > ' : 'PLAY > ') + tc(at), S.mx, BASE * S.s + S.lh, { col: C.hot }); text('SP', S.mx, rowY(S.N - 2) + BASE * S.s, { col: C.hot });
     /* the banner as it was, faint */
     drawBanner(bannerGeo(), -1, true);
     /* you */
-    let last = pts[0]; ctx.fillStyle = C.mid; ctx.font = fontPx(S.fF);
-    for (const p of pts) { if (p[0] > at) break; ctx.fillText('·', p[1] * S.W - S.fcw / 2, p[2] * S.H + S.fF * .3); last = p; }
-    const s = S.F * .8; ctx.fillStyle = C.hot; ctx.fillRect(last[1] * S.W - s / 2, last[2] * S.H - s / 2, s, s);
-    hs.forEach((h, j) => { if (h[0] <= at) { text(j % 2 ? 'x' : 'X', h[1] * S.W, h[2] * S.H - S.F * .6, { center: true, col: C.hot }); if (!markSaid.has(j)) { markSaid.add(j); if (j < 2) sayNow(j === 0 ? 'Here.' : 'And here.', { after: 0 }); } } });
+    let last = pts[0], prev = null; ctx.fillStyle = C.mid;
+    for (const p of pts) { if (p[0] > at) break; if (prev) { const ax = prev[1] * S.W, ay = prev[2] * S.H, bx = p[1] * S.W, by = p[2] * S.H, d = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (S.s * 2))); for (let k = 0; k <= d; k++) ctx.fillRect(snap(lerp(ax, bx, k / d)), snap(lerp(ay, by, k / d)), S.s, S.s); } prev = p; last = p; }
+    ctx.fillStyle = C.hot; ctx.fillRect(snap(last[1] * S.W) - 2 * S.s, snap(last[2] * S.H) - 2 * S.s, 5 * S.s, 5 * S.s);
+    hs.forEach((h, j) => { if (h[0] <= at) { text('X', h[1] * S.W, h[2] * S.H - S.lh * .4, { center: true, col: C.hot }); if (!markSaid.has(j)) { markSaid.add(j); tear(.4, 200); if (j < 2) sayNow(j === 0 ? 'Here.' : 'And here.', { after: 0 }); } } });
   });
   await wait(Math.min(span / speed, 30000) + 900); off2(); S.status = true; return true;
 }
@@ -416,7 +420,7 @@ async function verdict() {
   ST.stage = 'verdict';
   /* the loose end, paid off if she can */
   if (ST.said.loose) { if (B.hand || B.trackpad) await say(['I said I’d tell you about your hand.'].concat(obsLine('hand') || [])); else if (ST.moved) await say(['I said I’d tell you about your hand.', 'It moved ' + times(ST.moved) + ' when I told you to keep it still.']); else mem.loose = 'hand'; }
-  const v = verdictOf(); clearLines(); await wipe(800); clarity(1400);
+  const v = verdictOf(); clearLines();
   const T = TYPES[v.k];
   if (mem.name) await say([mem.name + '.', T.name + '.'], { pause: 1300, know: 2 }); else await say(T.name + '.', { know: 2 });
   await say(T.line);
@@ -446,8 +450,8 @@ document.getElementById('fForget').addEventListener('click', async () => {
   if (ST.stage === 'forgetting') return; const prev = ST.stage; ST.stage = 'forgetting';
   await sayNow('Are you sure?'); const r = await choose(['Forget me', 'Keep me'], { id: 'forget' });
   if (r.i === 1) { await say('I was going to.'); ST.stage = prev; return; }
-  mem.forgot = true; save(); clearLines(); S.notes.length = 0; S.count = 0; scramble(); await wipe(900);
-  await say('Done.'); await wait(FAST ? 200 : 4500); await say(obsLine('print'), { small: true }); ST.stage = prev;
+  mem.forgot = true; save(); clearLines(); S.notes.length = 0; S.count = 0; await bars(900); flash(90);
+  await say('Done.'); await wait(FAST ? 200 : 4500); await say(obsLine('print'), { know: 1 }); ST.stage = prev;
 });
 
 /* ---------- next visit: what you owe her ---------- */
@@ -464,7 +468,7 @@ async function openers() {
 
 /* ---------- the visit ---------- */
 async function main() {
-  await wait(600);
+  flood(1300); await wait(650);
   const ck = await banner(); ST.ck = ck; ST.stage = 'flow'; S.status = true;
   await say(cookieLine(ck), { know: 1 });
   await say({ t: 'I’ll call you ' + ID + '.', say: 'I’ll call you ' + ID_SPOKEN + '.' });
@@ -494,10 +498,10 @@ async function main() {
   await PROMISES.back();
   await say('Two more.');
   await lookAtMe();
-  if (ST.tier === 2) { await say('Your name.'); const n = await typeIn({ id: 'name' }); if (n.text) { mem.name = n.text.slice(0, 40); save(); took(); } }
+  if (ST.tier === 2) { await say('Your name.'); const n = await typeIn({ id: 'name' }); if (n.text) { mem.name = n.text.slice(0, 40); save(); took(); await bars(); } }
   await peak();
   await verdict();
 }
 /* the slides remember their labels for later lines */
-main().catch(e => { console.error(e); });
+(document.fonts && document.fonts.load ? document.fonts.load('16px VT323').catch(() => {}) : Promise.resolve()).then(() => main()).catch(e => { console.error(e); });
 window.__her = { ST, S, B, MO, mem, V, UI, verdictOf };
