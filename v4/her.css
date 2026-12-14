@@ -1,0 +1,14 @@
+@font-face { font-family: 'VT323'; src: url('fonts/vt323.woff2') format('woff2'); font-display: block; }
+:root { --bg: #07000a; --ink: #ff2e8e; --dim: #5c0f35; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; overscroll-behavior: none; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+#cv { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: default; }
+#cv.noc { cursor: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ti { position: fixed; left: 50%; bottom: 40%; width: 2px; height: 2px; opacity: 0; border: 0; padding: 0; font-size: 16px; background: transparent; color: transparent; caret-color: transparent; }
+.hid { position: fixed; left: -9999px; width: 2px; height: 2px; opacity: 0; }
+.foot { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 22px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); opacity: 0; pointer-events: none; transition: opacity 1.2s; }
+.foot.on { opacity: 1; pointer-events: auto; }
+.foot button { font: 18px/1 'VT323', monospace; color: var(--dim); background: none; border: 0; padding: 6px 2px; letter-spacing: .04em; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.foot button:focus-visible { outline: 1px solid var(--ink); color: var(--ink); }
