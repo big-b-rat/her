@@ -7,7 +7,7 @@ const BERGER = ['// Seeing comes before words.', '// We only see what we look at
 const LINKS = [{ name: 'screen', find: 'function goFull(', word: 'goFull', ok: () => canFull() }, { name: 'hold', find: 'function lockHand(', word: 'lockHand', ok: () => canLock() }];
 async function buildCode() {
   /* the parts of her that sense and draw and speak. What she says, she keeps to herself */
-  const files = ['sense', 'screen', 'control', 'voice', 'crowd'];
+  const files = ['control', 'sense', 'screen', 'voice', 'crowd'];     /* the part that can act on your browser comes first, so what can be pressed is near */
   const texts = await Promise.all(files.map(f => fetch('src/' + f + '.' + CODE.cw + '.txt', { cache: 'force-cache' }).then(r => r.ok ? r.text() : '', () => '')));
   const rows = []; let n = 0, b = 0, inC = false;
   texts.forEach((src, fi) => { if (!src) return; rows.push({ t: '// ' + files[fi] + '.js', kind: 'head' }, { t: '', kind: 'blank' });

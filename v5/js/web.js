@@ -41,5 +41,5 @@ document.addEventListener('copy', e => { WEB.copies++;
 function sayRaw(t) { try { const u = new SpeechSynthesisUtterance(t); if (V.voice) { u.voice = V.voice; u.lang = V.voice.lang; } u.rate = .78; u.pitch = .9; speechSynthesis.speak(u); } catch (e) {} }
 let askedAt = 0;
 addEventListener('beforeunload', e => { if (FAST) return; e.preventDefault(); e.returnValue = ''; WEB.stays++; askedAt = Date.now();
-  if (typeof ST !== 'undefined' && ST.stage !== 'page' && V.unlocked) sayRaw(WEB.stays === 1 ? 'Leave site? Changes you made may not be saved.' : WEB.stays === 2 ? 'Again?' : 'Go on, then.'); });
+  if (typeof ST !== 'undefined' && ST.stage !== 'page' && V.unlocked) sayRaw(WEB.stays === 1 ? 'Leave site? Changes you made may not be saved. The changes I made to you will be.' : WEB.stays === 2 ? 'Again?' : 'Go on, then.'); });
 setInterval(() => { if (askedAt && Date.now() - askedAt > 700 && !document.hidden) { askedAt = 0; bus.emit('stayed', WEB.stays); } }, 350);

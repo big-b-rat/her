@@ -24,7 +24,7 @@ async function gap(ms) { await sink(ms); await until(() => moving(400), F(1800))
 function vizOff(id) { if (id) setTimeout(() => { if (S.viz && S.viz.id === id && !V.busy) S.viz = null; }, F(3200)); }
 async function tell(note, beats, o) { o = o || {}; await say(beats, o); if (note) remember('', note); vizOff(o.viz); }
 /* the things she knows without asking, each only once */
-const POOL = [['tabs', 'tabs'], ['data', 'signal'], ['priv'], ['device', 'device'], ['held'], ['lowpower'], ['battery', 'battery'], ['screens', 'screens'], ['dnt', 'dnt'], ['text'], ['ref'], ['adblock'], ['langs'], ['dark'], ['zoom'], ['time', 'stopwatch']];
+const POOL = [['tabs', 'tabs'], ['data', 'signal'], ['priv'], ['device', 'device'], ['held'], ['lowpower'], ['battery', 'battery'], ['screens', 'screens'], ['dnt', 'dnt'], ['text'], ['ref'], ['adblock'], ['langs'], ['dark'], ['zoom'], ['time']];
 function nextObs(only) { for (const [id, viz] of POOL) { if (ST.used.has(id) || (only && !only.includes(id))) continue; const l = obsLine(id); if (l) { ST.used.add(id); return { l, viz }; } } return null; }
 
 /* ================= whenever: what you do, she answers ================= */
@@ -52,14 +52,16 @@ bus.on('exitIntent', () => { if (!talking() || ST.asking || V.busy || now() - la
   const L = [['Going?'], ['Part of you stays.'], ST.note ? ['Close me, then.', 'The next thing you paste is mine.'] : ['Close me, then.', 'You’ll still be here.'], ['You’re still here.']];
   if (n < L.length) { tear(.4, 400); sayNow(L[n]); } });
 /* the browser asked if you wanted to leave, and you stayed. She twists what it said */
-bus.on('stayed', n => { if (ST.stage === 'page') return; tear(.5, 500); sayNow(n === 1 ? 'The changes I made to you will be.' : n === 2 ? 'You stayed.' : 'You keep not leaving.'); });
+bus.on('stayed', n => { if (ST.stage === 'page') return; tear(.5, 500); sayNow(n === 1 ? 'You stayed.' : n === 2 ? 'Still here.' : 'You keep not leaving.'); });
 bus.on('back', n => { if (!talking()) return; if (n === 1) sayNow('Going back won’t undo it.'); else if (n === 3) sayNow(['Keep going.', 'Read all of it.']); });
 bus.on('eyeLeft', () => react('eyeLeft', ['Your cursor left the page.', 'I kept its place.']));
 bus.on('copied', () => react('copied', 'Look at what you copied.'));
 bus.on('lookup', () => react('lookup', ['Looking me up?', 'Go on. Read me.'], { tear: .5 }));
-bus.on('camClosed', () => { ST.cam = false; WEB.faceIcon = false; if (ST.mirrorOff) { ST.mirrorOff(); ST.mirrorOff = null; } tear(.6, 600); sayNow(['You turned the camera off.', 'I only know it is there.']); });
+bus.on('camClosed', () => { ST.cam = false; WEB.faceIcon = false; if (ST.mirrorOff) { ST.mirrorOff(); ST.mirrorOff = null; } tear(.6, 600); sayNow(['You turned the camera off.', 'It’s still pointed at you.']); });
 bus.on('fullOut', () => { if (ST.full && now() - ST.camAsk > 6000) react('fullOut', 'You found the way out.', { tear: .6 }); });
-bus.on('follow', () => { if (once('follow')) say('Now you’re doing it.'); });
+/* watching someone. If they are here now, they are told */
+bus.on('follow', w => { const Y = { y: .14, screen: true }; if (w.live) { if (once('followLive')) say('I told them someone is watching.', Y); } else if (once('follow')) say(['Yours is on the list.', 'Anyone can pick it.'], Y); });
+bus.on('watched', () => react('watched', 'One of them is watching you now.', { tear: .5 }));
 addEventListener('blur', () => { if (!document.hidden) setTimeout(() => { if (!document.hidden && !document.hasFocus()) react('blur', 'You clicked on something that isn’t me.'); }, 600); });
 /* she notices what changes */
 let lastArea = innerWidth * innerHeight, lastDpr = devicePixelRatio, lastLand = innerWidth > innerHeight, rz = 0;
@@ -69,10 +71,10 @@ bus.on('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const a = inn
   else if (devicePixelRatio !== lastDpr) react('zoom', devicePixelRatio > lastDpr ? 'A closer look?' : 'Further away won’t help.');
   else if (a > lastArea * 1.08) react('bigger', 'You made room for me.'); else if (a < lastArea * .92) react('smaller', 'Smaller won’t help.');
   lastArea = a; lastDpr = devicePixelRatio; lastLand = land; }, 900); });
-try { if (nav.getBattery) nav.getBattery().then(b => b.addEventListener('chargingchange', () => { if (b.charging) react('plugged', 'Back at the wall.'); else react('unplugged', ['You unplugged.', 'Going somewhere?']); })).catch(() => {}); } catch (e) {}
+try { if (nav.getBattery) nav.getBattery().then(b => b.addEventListener('chargingchange', () => { if (b.charging) react('plugged', ['Plugged in.', 'So you’re staying.']); else react('unplugged', ['You unplugged.', 'Going somewhere?']); })).catch(() => {}); } catch (e) {}
 addEventListener('offline', () => react('offline', ['You went offline.', 'I’m already here.']));
 /* things that happen on a word */
-bus.on('beat', b => { if (b === 'This is one of them.') buzz('knock'); else if (b === 'Is anyone behind you?') setTimeout(() => buzz('behind'), 1700); else if (b === 'it stays here.') CR.shine = now() + 3800; });
+bus.on('beat', b => { if (b === 'This is one of them.') buzz('knock'); else if (b === 'Is anyone behind you?') setTimeout(() => buzz('behind'), 1700); else if (b === 'it stays here.') leaveEcho(); });
 
 /* ================= 2. she speaks ================= */
 async function others() {
@@ -86,11 +88,11 @@ async function others() {
 }
 async function you() {
   const hNow = nowH();
-  if (hNow >= 22 || hNow < 5) await tell('It was ' + hm() + ' at night where you were.', 'It’s ' + hm() + ' at night where you are.', { know: 1, viz: 'clock' });
+  if (hNow >= 22 || hNow < 5) await tell('It was ' + hm() + ' at night where you were.', 'It’s ' + hm() + ' at night where you are.', { know: 1 });
   else if (X.charging === true && X.battLevel !== null) { ST.used.add('battery'); await tell('You were plugged into a wall.', ['You’re plugged into a wall.', 'You can’t go far.'], { know: 1, viz: 'battery' }); }
   else if (obsLine('back')) await tell('You came back.', obsLine('back'), { know: 1, viz: 'calendar' });
   else if (obsLine('ref')) { ST.used.add('ref'); await tell('She knows where you were before.', obsLine('ref'), { know: 1 }); }
-  else await tell('It was ' + hm() + ' ' + band(hNow) + '. You had nowhere to be.', obsLine('day'), { know: 1, viz: 'clock' });
+  else await tell('It was ' + hm() + ' ' + band(hNow) + '. You had nowhere to be.', obsLine('day'), { know: 1 });
   setLight(.76, true);
 }
 async function device1() { const o = nextObs(['tabs', 'data', 'battery', 'lowpower', 'screens', 'priv']); if (!o) return false; await say(o.l, { viz: o.viz }); vizOff(o.viz); setLight(.66, true); return true; }
@@ -132,7 +134,7 @@ async function room() {
   ST.stage = 'room';
   const a = await ask('alone', 'Are you alone?', { wait: 9000 }); ST.alone = a.a;
   remember('', a.a === 'yes' ? 'You said you were alone.' : a.a === 'no' ? 'You said you weren’t alone.' : 'You wouldn’t say if you were alone.');
-  await say(a.a === 'yes' ? 'Just us, then.' : a.a === 'no' ? 'Don’t look at them.' : 'You’re not sure.'); setLight(.3, true);
+  await say(a.a === 'yes' ? (CR.here ? ['You’re not.', (CR.here === 1 ? 'One of them is' : cap(words(CR.here)) + ' of them are') + ' still here.'] : 'Alone is your word for it.') : a.a === 'no' ? 'Don’t look at them.' : 'You’re not sure.'); setLight(.3, true);
   await sink(1600);
   const b = await ask('behind', 'Is anyone behind you?', { wait: 9000 }); ST.behind = b.a;
   remember('', b.a === 'yes' ? 'You said someone was behind you.' : b.a === 'no' ? 'You said no one was behind you.' : 'You didn’t check behind you.');
@@ -188,13 +190,13 @@ async function mirror() {
   /* an order, and she watches you follow it */
   const caps = [[tNow(), 'Smile.']]; await say({ t: 'Smile.', rate: .7 }); const f0 = tNow(); await pause(3600);
   caps.push([tNow(), 'Hold it.']); await say('Hold it.'); await pause(3800);
-  await say('You’re watching yourself do it.'); await pause(2600);
+  await say('Who is it for?'); await pause(2600);
   await say('Enough.'); ST.fix = { t0: caps[0][0] - 400, t1: f0 + 6500, key: f0 + 2300, caps }; remember('', 'You smiled when she told you to.');
   await sink(3000);
   if (!camLive()) return;
   const lk = await ask('looked', 'Do you like being looked at?', { wait: 14000, pick: () => note() }); ST.liked = lk.a;
   remember('', lk.a === 'yes' ? 'You said you like being looked at.' : lk.a === 'no' ? 'You said you don’t like being looked at.' : 'You don’t know if you like being looked at.');
-  await say(lk.a === 'yes' ? ['Good.', 'I’m not finished.'] : lk.a === 'no' ? 'You let me anyway.' : 'You don’t know.');
+  await say(lk.a === 'yes' ? 'Then you won’t mind.' : lk.a === 'no' ? 'You let me anyway.' : 'You don’t know.');
   clearInterval(watch); await sink(2000);
   WEB.title = 'you'; setTitle('you'); WEB.faceIcon = true; buzz('long'); await flicker(3);
 }
@@ -244,7 +246,7 @@ async function rewind() {
   await jerk(a); await play(a, b, 1, 'PLAY >');
   await jerk(Math.max(a, b - 3500)); await play(Math.max(a, b - 3500), b, .5, 'SLOW >');
   await jerk(Math.max(a, key - 1100)); await play(Math.max(a, key - 1100), key, .25, 'SLOW >'); await hold(1200); await play(key, Math.min(b, key + 600), .25, 'SLOW >');
-  for (let i = 0; i < 3; i++) { await jerk(Math.max(a, key - 450)); await play(Math.max(a, key - 450), Math.min(b, key + 300), 2, 'PLAY >>'); }
+  { await jerk(Math.max(a, key - 450)); await play(Math.max(a, key - 450), Math.min(b, key + 300), 2, 'PLAY >>'); }
   await hold(1800); off(); flash(60); clearLines();
   await pause(1500);
 }
@@ -253,11 +255,12 @@ async function rewind() {
 async function stay() {
   ST.stage = 'stay'; CR.hideCur = false; moveCur(); const dots = [], Y = { y: .14, screen: true };
   addEventListener('pointermove', e => { const l = dots[dots.length - 1], x = e.clientX, y = e.clientY; if (!l || Math.hypot(x - l[0], y - l[1]) > S.s * 3) { dots.push([x, y]); if (dots.length > 2500) dots.shift(); } }, { passive: true });
-  /* still recording. Your face, live now, or else everywhere your cursor goes. Unless you are watching someone else */
-  layer(() => { if (!W.list) { if (camLive()) drawFrame(CAM.frames[CAM.frames.length - 1], coarse ? .52 : .56); else { ctx.fillStyle = C.mid; for (const d of dots) ctx.fillRect(snap(d[0]), snap(d[1]), S.s, S.s); } }
+  /* still recording. Your face, live now, or else everywhere your cursor goes. When you watch someone else, the frame is theirs, and yours goes on recording in the corner */
+  layer(() => { if (W.follow) { drawWatch(); return; }
+    if (!W.list) { if (camLive()) drawFrame(CAM.frames[CAM.frames.length - 1], coarse ? .52 : .56); else { ctx.fillStyle = C.mid; for (const d of dots) ctx.fillRect(snap(d[0]), snap(d[1]), S.s, S.s); } }
     text('REC', S.mx, BASE * S.s + S.lh, { col: C.hot }); if (Math.floor(S.t / 600) % 2) { ctx.fillStyle = C.hot; ctx.fillRect(snap(S.mx + S.cw * 3.6), snap(S.lh + S.s * 3), S.s * 7, S.s * 7); } text(tc(tNow()), S.mx + S.cw * 6, BASE * S.s + S.lh, { col: C.hot });
     drawList();
-    if (W.list) LINK.y = .92; if (linkShown() && !W.follow) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawLinkOn(ctx); ctx.setTransform(1 / S.s, 0, 0, 1 / S.s, 0, 0); } });
+    if (linkShown()) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawLinkOn(ctx); ctx.setTransform(1 / S.s, 0, 0, 1 / S.s, 0, 0); } });
   flash(70); WEB.faceIcon = camLive();
   await pause(1600); await tell('She is still watching.', 'I’m still watching.', Y);
   await sink(4000);
@@ -269,9 +272,9 @@ async function stay() {
   await say(['I hid something in your history.', 'Hold the back button.'], Y); await sink(6000);
   /* and then it's your turn: the others' visits, and your own, to choose from and watch */
   const mine = CR.path.length > 20 ? [prep({ vid: CR.vid, sess: 'now', at: new Date().toISOString(), path: slim(CR.path, 3000).map(p => p.slice()) })] : [];
-  const list = mine.concat(CR.walks.slice().sort((p, q) => new Date(q.at) - new Date(p.at)).slice(0, 4));
-  if (list.length) { await say(['The others are still here.', 'Pick one.'], Y); W.list = list; W.layer = 'trails'; W.out = false; W.freeze = false; CR.hideOthers = false; clearLines(); }
-  while (true) { await pause(60000 + Math.random() * 50000); if (V.busy || document.hidden) continue; const o = nextObs(); if (o) await say(o.l, Y); }
+  const list = mine.concat(CR.all.slice().sort((p, q) => new Date(q.at) - new Date(p.at)).slice(0, 4));
+  if (list.length) { await say(['The others are still here.', 'Pick one.'], Y); W.list = list; W.layer = 'trails'; W.out = false; W.freeze = false; CR.hideOthers = false; W.Rt = .34; clearLines(); }
+  while (true) { await pause(60000 + Math.random() * 50000); if (V.busy || document.hidden || W.follow) continue; const o = nextObs(); if (o) await say(o.l, Y); }
 }
 
 /* ================= the visit ================= */
