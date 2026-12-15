@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>her: what I kept</title>
+<style>
+@font-face { font-family: 'VT323'; src: url('../fonts/vt323.woff2') format('woff2'); font-display: swap; }
+:root { color-scheme: dark; --bg: #0b0007; --card: #16010d; --rule: #3a0a22; --ink: #ffe3f0; --soft: #d98ab3; --pink: #ff2e8e; --mid: #c01b72; --dim: #6e1240; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 0 20px 96px; }
+header { padding: 56px 0 8px; }
+h1, h2, .say, .num { font-family: 'VT323', ui-monospace, monospace; font-weight: 400; margin: 0; }
+h1 { font-size: 64px; line-height: 1; color: var(--pink); }
+header p { max-width: 62ch; color: var(--soft); margin: 14px 0 0; }
+#state { color: var(--soft); font-size: 13px; margin-top: 10px; }
+section { padding-top: 56px; }
+h2 { font-size: 40px; line-height: 1.05; color: var(--pink); }
+.sub { color: var(--soft); font-size: 13px; margin: 6px 0 20px; max-width: 70ch; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 28px; }
+.tile { background: var(--card); border: 1px solid var(--rule); padding: 16px 18px 14px; display: flex; flex-direction: column; min-height: 150px; }
+.say { font-size: 24px; line-height: 1.1; color: var(--ink); }
+.num { font-size: 56px; line-height: 1; color: var(--pink); margin-top: auto; padding-top: 14px; }
+.lab { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); margin-top: 4px; }
+@media (max-width: 520px) { .tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; } .tile { min-height: 128px; padding: 12px 12px 10px; } .say { font-size: 19px; } .num { font-size: 38px; } }
+.two { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 820px) { .two { grid-template-columns: minmax(0, 1fr); } h1 { font-size: 48px; } }
+.panel { background: var(--card); border: 1px solid var(--rule); padding: 16px 18px; }
+.panel h3 { font: 600 11px/1.4 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); margin: 0 0 12px; }
+svg { display: block; max-width: 100%; overflow: visible; }
+.bar { fill: var(--pink); } .bar:hover, .bar.on { fill: #ffc4e2; }
+.axis { fill: var(--soft); font: 11px system-ui, sans-serif; }
+.base { stroke: var(--rule); stroke-width: 1; }
+.hit { fill: transparent; }
+#tip { position: fixed; pointer-events: none; background: #ffe3f0; color: #1a0410; font: 12px/1.35 system-ui, sans-serif; padding: 5px 8px; border-radius: 3px; opacity: 0; transform: translate(-50%, -130%); white-space: nowrap; z-index: 5; }
+canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; background: #050006; border: 1px solid var(--rule); }
+.map { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 20px; }
+@media (max-width: 820px) { .map { grid-template-columns: minmax(0, 1fr); } }
+.map .legend { flex-direction: column; align-items: flex-start; gap: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; color: var(--soft); font-size: 12px; margin-top: 10px; }
+.sw { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; margin-right: 5px; }
+.who { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.who .panel .say { font-size: 22px; }
+.who dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 12px 0 0; font-size: 13px; }
+.who dt { color: var(--soft); } .who dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; border: 1px solid var(--rule); background: var(--card); }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 13px; }
+th { text-align: left; font: 600 11px/1.4 system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); padding: 10px 12px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+td { padding: 6px 12px; border-bottom: 1px solid var(--rule); white-space: nowrap; font-variant-numeric: tabular-nums; vertical-align: middle; }
+td.r, th.r { text-align: right; }
+td canvas { width: 132px; height: 40px; border: 0; background: transparent; }
+tr:last-child td { border-bottom: 0; }
+.id { font-family: 'VT323', ui-monospace, monospace; font-size: 18px; color: var(--pink); }
+ul.keep { margin: 0; padding-left: 20px; max-width: 70ch; } ul.keep li { margin: 4px 0; }
+.empty { color: var(--soft); padding: 20px 0; }
+a { color: var(--pink); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>What I kept.</h1>
+  <p>Everyone who has moved through <a href="../">her</a>, as she has them. The sentences are hers. The numbers under them are counted from the two tables the piece writes to, each time this page loads.</p>
+  <div id="state">Reading…</div>
+</header>
+
+<div class="tiles" id="tiles"></div>
+
+<section>
+  <h2>When they come.</h2>
+  <p class="sub" id="whenSub"></p>
+  <div class="two">
+    <div class="panel"><h3>Visits by hour of the day</h3><div id="hours"></div></div>
+    <div class="panel"><h3>Visits by day, last 14 days</h3><div id="days"></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>How long they stay.</h2>
+  <p class="sub" id="staySub"></p>
+  <div class="panel"><h3>Visits by time from arriving to the last recorded movement</h3><div id="stay"></div></div>
+</section>
+
+<section>
+  <h2>Where they looked.</h2>
+  <div class="map"><canvas id="heat" width="360" height="560" aria-label="Map of where visitors looked"></canvas>
+  <div><p class="sub">Every point I kept, laid over the whole of the dark they moved through. It has no edge: go off one side and you come back on the other. Brighter means more of them looked there. A ring marks where each visitor last stopped. Visits from before the dark had a map are left out.</p>
+  <div class="legend"><span><span class="sw" style="background:#6e1240"></span>looked at once or twice</span><span><span class="sw" style="background:#c01b72"></span>more</span><span><span class="sw" style="background:#ff2e8e"></span>most</span><span><span class="sw" style="background:#ffe3f0;border-radius:50%"></span>where a visitor last stopped</span></div><p class="sub" id="heatRead"></p></div></div>
+</section>
+
+<section>
+  <h2>Each of them.</h2>
+  <p class="sub">One card per browser. The name is the first four characters of the random id I gave it. I have no other name for anyone.</p>
+  <div class="who" id="who"></div>
+</section>
+
+<section>
+  <h2>Every visit.</h2>
+  <p class="sub">Newest first. Moved is counted in screen widths (about 51 characters each). The last column is the shape of the visit: where they went, drawn small.</p>
+  <div class="scroll"><table><thead><tr><th>When</th><th>Who</th><th>On</th><th class="r">Stayed</th><th class="r">Moved</th><th class="r">Pressed</th><th class="r">Points kept</th><th>Shape</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+
+<section>
+  <h2>This is all I keep.</h2>
+  <ul class="keep">
+    <li>A random id for each browser, and where that browser last stopped.</li>
+    <li>For each visit: where the cursor or finger went, the time of each point, and whether it was a press.</li>
+    <li>When each visitor was first and last here.</li>
+    <li>Nothing from the camera, no answers to her questions and nothing about the device is sent. Those stay on the visitor's own device.</li>
+  </ul>
+</section>
+</main>
+<div id="tip" role="status"></div>
+
+<script>
+'use strict';
+const SB = 'https://iieuppduarnfqaitzghy.supabase.co', KEY = 'sb_publishable_ZY_SsuIxa5-MNg0tZNTXhQ_U3kbOICe';
+const $ = id => document.getElementById(id), el = (t, a, h) => { const e = document.createElement(t); if (a) for (const k in a) e.setAttribute(k, a[k]); if (h !== undefined) e.innerHTML = h; return e; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const W1 = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+const n0 = n => Math.round(n).toLocaleString('en-GB'), words = n => n <= 20 ? W1[n] : n0(n), cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const p2 = n => String(n).padStart(2, '0');
+const clock = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 3600 ? Math.floor(s / 3600) + ':' + p2(Math.floor(s / 60) % 60) + ':' + p2(s % 60) : Math.floor(s / 60) + ':' + p2(s % 60); };
+const long = ms => { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? h + (h === 1 ? ' hour ' : ' hours ') + (m % 60) + ' min' : m >= 1 ? m + ' min' : Math.round(ms / 1000) + ' seconds'; };
+const band = h => h >= 22 || h < 5 ? 'at night' : h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : 'in the evening';
+const hm = d => ((d.getHours() % 12) || 12) + ':' + p2(d.getMinutes());
+function when(d) { const n = new Date(), days = Math.round((new Date(n.toDateString()) - new Date(d.toDateString())) / 864e5);
+  const day = days === 0 ? 'today' : days === 1 ? 'yesterday' : days < 7 ? d.toLocaleDateString('en-GB', { weekday: 'long' }) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return day + ', ' + hm(d) + ' ' + band(d.getHours()); }
+
+/* one visit, read into what can be counted */
+function read(w) {
+  const p = w.path, isNew = p[0] && p[0][4] === 1, touch = isNew ? !!p[0][5] : p.some(q => q[3] === 2);
+  let moved = 0, presses = 0;
+  for (let i = 1; i < p.length; i++) { const dx = (p[i][1] - p[i - 1][1]) * (isNew ? 1 : 51), dy = (p[i][2] - p[i - 1][2]) * (isNew ? 1 : 13) * 18 / 7, d = Math.hypot(dx, dy); if (d < 60) moved += d; if (p[i][3] === 1) presses++; }
+  return { at: new Date(w.at), vid: w.vid, sess: w.sess, path: p, isNew, touch, ms: p[p.length - 1][0], moved: moved / 51, presses, points: p.length };
+}
+async function get(path) { const r = await fetch(SB + '/rest/v1/' + path, { headers: { apikey: KEY } }); if (!r.ok) throw new Error(r.status + ' ' + path.split('?')[0]); return r.json(); }
+
+const tip = $('tip');
+function hover(node, text) { node.addEventListener('pointerenter', e => { tip.textContent = text; tip.style.opacity = 1; }); node.addEventListener('pointermove', e => { tip.style.left = e.clientX + 'px'; tip.style.top = e.clientY + 'px'; }); node.addEventListener('pointerleave', () => { tip.style.opacity = 0; }); }
+/* plain bars: one measure, one colour, the value on hover and on the tallest */
+function bars(host, data, o) {
+  const Wd = Math.max(240, Math.round(host.getBoundingClientRect().width) || 560), H = o.h || 190, top = 18, bot = 26, n = data.length, slot = Wd / n, bw = Math.max(3, Math.min(o.bw || 28, slot - 2)), max = Math.max(1, ...data.map(d => d.v));
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 ' + Wd + ' ' + H); svg.setAttribute('width', Wd); svg.setAttribute('height', H); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', o.label);
+  const mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+  mk('line', { class: 'base', x1: 0, x2: Wd, y1: H - bot + .5, y2: H - bot + .5 });
+  const peak = data.reduce((a, d, i) => d.v > data[a].v ? i : a, 0);
+  data.forEach((d, i) => { const h = d.v / max * (H - top - bot), x = i * slot + (slot - bw) / 2;
+    const b = d.v ? mk('rect', { class: 'bar', x, y: H - bot - h, width: bw, height: Math.max(1, h) }) : null;
+    const hit = mk('rect', { class: 'hit', x: i * slot, y: 0, width: slot, height: H - bot }); hover(hit, d.tip);
+    if (b) { hit.addEventListener('pointerenter', () => b.classList.add('on')); hit.addEventListener('pointerleave', () => b.classList.remove('on')); }
+    if (d.v && i === peak) { const t = mk('text', { class: 'axis', x: x + bw / 2, y: H - bot - h - 5, 'text-anchor': 'middle' }); t.textContent = d.v; t.style.fill = '#ffe3f0'; }
+    if (d.x !== undefined && d.x !== '') { const t = mk('text', { class: 'axis', x: i * slot + slot / 2, y: H - 8, 'text-anchor': 'middle' }); t.textContent = d.x; } });
+  host.textContent = ''; host.appendChild(svg);
+}
+function tile(say, num, lab) { const t = el('div', { class: 'tile' }); t.appendChild(el('p', { class: 'say' }, esc(say))); t.appendChild(el('div', { class: 'num' }, esc(num))); t.appendChild(el('div', { class: 'lab' }, esc(lab))); $('tiles').appendChild(t); return t; }
+/* the shape of one visit, drawn to fit */
+function shape(cv, v) { const g = cv.getContext('2d'), p = v.path; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const k = v.isNew ? 18 / 7 : 13 / 51 * 18 / 7;
+  for (const q of p) { x0 = Math.min(x0, q[1]); x1 = Math.max(x1, q[1]); y0 = Math.min(y0, q[2] * k); y1 = Math.max(y1, q[2] * k); }
+  const w = cv.width, h = cv.height, s = Math.min((w - 6) / Math.max(1e-6, x1 - x0), (h - 6) / Math.max(1e-6, y1 - y0)); g.fillStyle = '#ff2e8e';
+  for (const q of p) g.fillRect(Math.round(3 + (q[1] - x0) * s + ((w - 6) - (x1 - x0) * s) / 2), Math.round(3 + (q[2] * k - y0) * s + ((h - 6) - (y1 - y0) * s) / 2), 1, 1);
+  g.fillStyle = '#ffe3f0'; for (const q of p) if (q[3] === 1) g.fillRect(Math.round(3 + (q[1] - x0) * s + ((w - 6) - (x1 - x0) * s) / 2) - 1, Math.round(3 + (q[2] * k - y0) * s + ((h - 6) - (y1 - y0) * s) / 2) - 1, 3, 3); }
+
+function heat(V, visitors) {
+  const cv = $('heat'), g = cv.getContext('2d'), GW = 240, GH = 140, bx = 2, by = 1, cols = GW / bx, rows = GH / by, grid = new Uint16Array(cols * rows);
+  const wr = (v, P) => ((v + P / 2) % P + P) % P;                       /* the dark wraps, so the map does too */
+  let any = 0; for (const v of V) if (v.isNew) for (const q of v.path) { grid[Math.floor(wr(q[2], GH) / by) * cols + Math.floor(wr(q[1], GW) / bx)]++; any++; }
+  cv.width = cols * 3; cv.height = rows * 4; g.fillStyle = '#050006'; g.fillRect(0, 0, cv.width, cv.height);
+  if (!any) return; const vals = Array.from(grid).filter(x => x > 0).sort((a, b) => a - b), q = f => vals[Math.min(vals.length - 1, Math.floor(vals.length * f))], t1 = q(.6), t2 = q(.92);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const n = grid[r * cols + c]; if (!n) continue; g.fillStyle = n > t2 ? '#ff2e8e' : n > t1 ? '#c01b72' : '#6e1240'; g.fillRect(c * 3, r * 4, 3, 4); }
+  g.fillStyle = '#ffe3f0'; for (const u of visitors) { if (typeof u.x !== 'number') continue; const x = Math.round(wr(u.x, GW) / bx * 3), y = Math.round(wr(u.y, GH) / by * 4); for (let a = 0; a < 20; a++) g.fillRect(Math.round(x + Math.cos(a / 20 * 6.283) * 6), Math.round(y + Math.sin(a / 20 * 6.283) * 6), 2, 2); }
+  cv.addEventListener('pointermove', e => { const b = cv.getBoundingClientRect(), c = Math.floor((e.clientX - b.left) / b.width * cols), r = Math.floor((e.clientY - b.top) / b.height * rows), n = grid[r * cols + c] || 0; $('heatRead').textContent = n ? n0(n) + (n === 1 ? ' point' : ' points') + ' kept at this spot' : ''; });
+  cv.addEventListener('pointerleave', () => { $('heatRead').textContent = ''; });
+}
+
+async function main() {
+  let visitors, walks;
+  try { [visitors, walks] = await Promise.all([get('visitors?select=*&limit=5000'), get('walks?select=sess,vid,at,path&order=at.desc&limit=1000')]); }
+  catch (e) { $('state').textContent = 'I could not be reached just now. (' + e.message + ')'; return; }
+  const V = walks.filter(w => Array.isArray(w.path) && w.path.length > 1).map(read), nV = visitors.length, nW = V.length;
+  $('state').textContent = 'Read ' + new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) + '. Times are in your time zone.' + (walks.length >= 1000 ? ' Showing the newest 1,000 visits.' : '');
+  if (!nW) { $('tiles').appendChild(el('p', { class: 'empty' }, 'No one has moved through here yet.')); return; }
+  const by = new Map(); for (const v of V) { if (!by.has(v.vid)) by.set(v.vid, []); by.get(v.vid).push(v); }
+  const back = [...by.values()].filter(a => a.length > 1).length, total = V.reduce((s, v) => s + v.ms, 0), sorted = V.map(v => v.ms).sort((a, b) => a - b), med = sorted[Math.floor((sorted.length - 1) / 2)], longest = sorted[sorted.length - 1];
+  const phone = V.filter(v => v.touch).length, comp = nW - phone, presses = V.reduce((s, v) => s + v.presses, 0), moved = V.reduce((s, v) => s + v.moved, 0), points = V.reduce((s, v) => s + v.points, 0), last = V[0];
+
+  /* her sentences. Each is only what the number under it says */
+  tile(cap(words(nV)) + (nV === 1 ? ' person has' : ' people have') + ' moved through here.', n0(nV), 'Visitors (one per browser)');
+  tile('They came ' + (nW === 1 ? 'once' : words(nW) + ' times') + '.', n0(nW), 'Visits');
+  tile(back === 0 ? 'None of them came back.' : back === nV && nV > 1 ? 'All of them came back.' : cap(words(back)) + ' of them came back.', back + ' of ' + nV, 'Visitors with more than one visit');
+  const live = tile('I am checking who is here.', '…', 'Here right now');
+  tile('I watched them for ' + long(total) + '.', clock(total), 'Time watched, all visits');
+  tile('The longest stayed ' + clock(longest) + '.', clock(longest), 'Longest visit');
+  tile('Half of them had stopped moving by ' + clock(med) + '.', clock(med), 'Median visit');
+  tile(cap(words(phone)) + (phone === 1 ? ' visit' : ' visits') + ' on a phone. ' + cap(words(comp)) + ' on a computer.', phone + ' / ' + comp, 'Phone / computer, by visit');
+  tile('I kept ' + n0(points) + ' places they looked.', n0(points), 'Points kept');
+  tile('They pressed ' + (presses === 1 ? 'once' : n0(presses) + ' times') + '.', n0(presses), 'Presses and taps');
+  tile('Together they crossed the screen ' + n0(moved) + ' times.', n0(moved), 'Distance moved, in screen widths');
+  tile('The last one was here ' + when(last.at) + '.', hm(last.at), 'Last visit, ' + when(last.at).split(',')[0]);
+
+  /* when */
+  const hrs = Array.from({ length: 24 }, () => 0); V.forEach(v => hrs[v.at.getHours()]++);
+  bars($('hours'), hrs.map((v, h) => ({ v, x: h % 3 === 0 ? (h === 0 ? '12a' : h < 12 ? h + 'a' : h === 12 ? '12p' : h - 12 + 'p') : '', tip: (h === 0 ? '12' : h <= 12 ? h : h - 12) + (h < 12 ? ' am' : ' pm') + ': ' + v + (v === 1 ? ' visit' : ' visits') })), { label: 'Visits by hour of the day' });
+  const bands = {}; V.forEach(v => { const b = band(v.at.getHours()); bands[b] = (bands[b] || 0) + 1; }); const bl = Object.entries(bands).sort((a, b) => b[1] - a[1]);
+  $('whenSub').textContent = bl.length > 1 && bl[0][1] === bl[1][1] ? 'They come at all hours.' : 'Most of them come ' + bl[0][0] + ': ' + bl[0][1] + ' of ' + nW + ' visits.';
+  const today = new Date(new Date().toDateString()), dd = Array.from({ length: 14 }, (_, i) => { const d = new Date(today - (13 - i) * 864e5); return { d, v: 0 }; });
+  V.forEach(v => { const i = 13 - Math.round((today - new Date(v.at.toDateString())) / 864e5); if (i >= 0 && i < 14) dd[i].v++; });
+  bars($('days'), dd.map((o, i) => ({ v: o.v, x: i % 2 === 1 || i === 13 ? o.d.getDate() : '', tip: o.d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ': ' + o.v + (o.v === 1 ? ' visit' : ' visits') })), { label: 'Visits by day, last 14 days' });
+
+  /* how long */
+  const B = [['under 30 s', 0, 3e4], ['30 s to 2 min', 3e4, 12e4], ['2 to 5 min', 12e4, 3e5], ['5 to 10 min', 3e5, 6e5], ['over 10 min', 6e5, 1e15]].map(([x, a, b]) => ({ x, v: V.filter(v => v.ms >= a && v.ms < b).length }));
+  bars($('stay'), B.map(b => ({ v: b.v, x: b.x, tip: b.x + ': ' + b.v + (b.v === 1 ? ' visit' : ' visits') })), { label: 'Visits by how long they lasted', h: 170, bw: 56 });
+  const quick = V.filter(v => v.ms < 3e4).length; $('staySub').textContent = (quick ? cap(words(quick)) + (quick === 1 ? ' left' : ' left') + ' within thirty seconds. ' : 'No one left within thirty seconds. ') + 'The longest stayed ' + clock(longest) + '. I only know when someone last moved, so each visit is at least this long.';
+
+  heat(V, visitors);
+
+  /* each of them */
+  const vinfo = new Map(visitors.map(u => [u.id, u]));
+  [...by.entries()].sort((a, b) => b[1][0].at - a[1][0].at).forEach(([vid, a]) => { const u = vinfo.get(vid) || {}, ph = a.filter(v => v.touch).length, t = a.reduce((s, v) => s + v.ms, 0), first = u.first_seen ? new Date(u.first_seen) : a[a.length - 1].at, lastAt = a[0].at;
+    const c = el('div', { class: 'panel' }); c.appendChild(el('div', { class: 'id' }, esc(vid.slice(0, 4))));
+    c.appendChild(el('p', { class: 'say' }, esc((a.length === 1 ? 'Came once' : 'Came ' + words(a.length) + ' times') + ', ' + (ph === a.length ? 'on a phone' : ph === 0 ? 'on a computer' : 'on a phone and a computer') + '.')));
+    c.appendChild(el('dl', null, '<dt>First here</dt><dd>' + esc(when(first)) + '</dd><dt>Last here</dt><dd>' + esc(when(lastAt)) + '</dd><dt>Watched for</dt><dd>' + clock(t) + '</dd><dt>Pressed</dt><dd>' + n0(a.reduce((s, v) => s + v.presses, 0)) + '</dd><dt>Points kept</dt><dd>' + n0(a.reduce((s, v) => s + v.points, 0)) + '</dd>'));
+    $('who').appendChild(c); });
+
+  /* every visit */
+  const tb = $('rows'); V.forEach(v => { const tr = el('tr', null, '<td>' + esc(when(v.at)) + '</td><td><span class="id">' + esc(v.vid.slice(0, 4)) + '</span></td><td>' + (v.touch ? 'phone' : 'computer') + '</td><td class="r">' + clock(v.ms) + '</td><td class="r">' + v.moved.toFixed(1) + '</td><td class="r">' + v.presses + '</td><td class="r">' + n0(v.points) + '</td><td></td>');
+    const cv = el('canvas', { width: 132, height: 40, 'aria-label': 'Shape of this visit' }); tr.lastChild.appendChild(cv); shape(cv, v); tb.appendChild(tr); });
+
+  /* who is here now: listen to the same room the piece uses, without standing in it */
+  const setLive = n => { live.querySelector('.say').textContent = n === 0 ? 'No one is here right now.' : n === 1 ? 'One of them is here right now.' : cap(words(n)) + ' of them are here right now.'; live.querySelector('.num').textContent = n; };
+  try { await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    const db = window.supabase.createClient(SB, KEY, { auth: { persistSession: false, autoRefreshToken: false } }), ch = db.channel('her-room');
+    ch.on('presence', { event: 'sync' }, () => setLive(Object.keys(ch.presenceState()).length)); ch.subscribe(s => { if (s === 'SUBSCRIBED') setLive(Object.keys(ch.presenceState()).length); });
+  } catch (e) { live.remove(); }
+}
+main();
+</script>
+</body>
+</html>

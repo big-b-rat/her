@@ -98,7 +98,7 @@ async function you() {
 async function device1() { const o = nextObs(['tabs', 'data', 'battery', 'lowpower', 'screens', 'priv']); if (!o) return false; await say(o.l, { viz: o.viz }); vizOff(o.viz); setLight(.66, true); return true; }
 async function voice() {
   const n = voicesNow().length, nm = voiceName(); if (n < 2) return;
-  await tell('She used your ' + device + '’s own voice.', ['Your ' + device + ' has ' + (n < 100 ? words(n) : n0(n)) + ' voices.', 'This is one of them.'].concat(nm ? ['It’s called ' + nm + '.'] : []), { know: 1 });
+  await tell('She used your ' + device + '’s own voice.', ['Your ' + device + ' has ' + (n < 100 ? words(n) : n0(n)) + ' voices.', 'This is one of them.'].concat(nm ? ['It’s called ' + nm + '.'] : []), { know: 1, viz: 'voices' });
   setLight(.56, true);
 }
 
