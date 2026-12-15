@@ -4,12 +4,15 @@ const CAM = { stream: null, v: null, frames: [], times: [], lum: null, face: nul
 const camLive = () => !!(CAM.stream && CAM.stream.getVideoTracks().some(t => t.readyState === 'live' && t.enabled));
 const cbuf = document.createElement('canvas'), cx2 = cbuf.getContext('2d', { willReadFrequently: true }), dimg = document.createElement('canvas'), dimx = dimg.getContext('2d');
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/* she frames you the way you're holding her: upright on a phone, wide on a computer. Cropped from the middle, never squashed */
+const FW = coarse ? 48 : 64, FH = coarse ? 64 : 48;
 async function openCam() {
-  try { CAM.stream = await nav.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 240 }, audio: false }); } catch (e) { return false; }
+  try { CAM.stream = await nav.mediaDevices.getUserMedia({ video: coarse ? { facingMode: 'user' } : { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } }, audio: false }); } catch (e) { return false; }
   const v = CAM.v = document.getElementById('cam'); v.srcObject = CAM.stream; try { await v.play(); } catch (e) {}
-  const w = 64, h = 48; cbuf.width = w; cbuf.height = h;
+  const w = FW, h = FH; cbuf.width = w; cbuf.height = h;
   CAM.iv = setInterval(() => { if (!camLive() || !v.videoWidth) return;
-    cx2.save(); cx2.translate(w, 0); cx2.scale(-1, 1); cx2.drawImage(v, 0, 0, w, h); cx2.restore();
+    const vw = v.videoWidth, vh = v.videoHeight, ar = w / h; let sw = vw, sh = vw / ar; if (sh > vh) { sh = vh; sw = vh * ar; }
+    cx2.save(); cx2.translate(w, 0); cx2.scale(-1, 1); cx2.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, w, h); cx2.restore();
     const im = cx2.getImageData(0, 0, w, h); CAM.frames.push(im); CAM.times.push(Math.round(now() - B.t0)); if (CAM.frames.length > 900) { CAM.frames.shift(); CAM.times.shift(); }
     /* how bright the room is, and how much of the picture just changed */
     const lum = new Float32Array(w * h); let s = 0, df = 0; for (let k = 0; k < lum.length; k++) { const l = (im.data[k * 4] * .3 + im.data[k * 4 + 1] * .59 + im.data[k * 4 + 2] * .11) / 255; lum[k] = l; s += l; if (CAM.prev) df += Math.abs(l - CAM.prev[k]); }
@@ -28,7 +31,7 @@ async function flicker(n) { if (!camLive()) return; CAM.flickering = true;
   if (coarse || !chromium) { const tr = CAM.stream.getVideoTracks()[0]; for (let i = 0; i < n; i++) { tr.enabled = false; await wait(140 + Math.random() * 160); tr.enabled = true; await wait(120 + Math.random() * 220); } }
   else for (let i = 0; i < n; i++) {
     try { CAM.stream.getTracks().forEach(t => t.stop()); } catch (e) {} await wait(260 + Math.random() * 200);
-    try { CAM.stream = await nav.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 240 }, audio: false }); CAM.v.srcObject = CAM.stream; try { await CAM.v.play(); } catch (e) {} } catch (e) { break; }
+    try { CAM.stream = await nav.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 } }, audio: false }); CAM.v.srcObject = CAM.stream; try { await CAM.v.play(); } catch (e) {} } catch (e) { break; }
     await wait(200 + Math.random() * 300); }
   CAM.flickering = false; }
 /* a face: real face detection, loaded only if you said yes. If it can't load, she never claims to see one */
