@@ -32,7 +32,7 @@ function speakBeat(L, i, b) {
       if (V.voice) { u.voice = V.voice; u.lang = V.voice.lang; } else u.lang = 'en-GB';
       u.rate = b.rate || .8; u.pitch = .9;
       u.onstart = () => { started = true; bus.emit('beat', b.t); showBeat(L, i); reveal(L, i, b.say ? 1e9 : Math.min(b.t.indexOf(' ') < 0 ? b.t.length : b.t.indexOf(' '), b.t.length)); };
-      u.onboundary = e => { if (!started || b.say || typeof e.charIndex !== 'number') return; const nx = b.t.indexOf(' ', e.charIndex + 1); reveal(L, i, nx < 0 ? b.t.length : nx); };
+      u.onboundary = e => { if (!started || b.say || typeof e.charIndex !== 'number') return; bus.emit('word'); const nx = b.t.indexOf(' ', e.charIndex + 1); reveal(L, i, nx < 0 ? b.t.length : nx); };
       u.onend = finish; u.onerror = () => { if (!started) { silent(); } else finish(); };
       to = setTimeout(() => { if (!started) silent(); else finish(); }, 3500 + b.t.length * 110);
       synth.speak(u);

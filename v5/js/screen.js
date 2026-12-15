@@ -220,7 +220,10 @@ function effects() {
   if (S.jit && S.t < S.jit.until && S.rows[S.jit.j]) S.rows[S.jit.j].dx = S.jit.dx;
 }
 function frame(t) {
-  S.t = t; lastDraw = now();
+  lastDraw = now();
+  /* she can decide how fast you see */
+  if (S.fps && t - (S.lastF || 0) < 1000 / S.fps) { requestAnimationFrame(frame); return; } S.lastF = t;
+  S.t = t;
   S.cam.x += (S.cam.tx - S.cam.x) * .06; S.cam.y += (S.cam.ty - S.cam.y) * .06;
   effects();
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, S.Wb, S.Hb); ctx.setTransform(1 / S.s, 0, 0, 1 / S.s, 0, 0); ctx.textBaseline = 'alphabetic';
