@@ -257,7 +257,7 @@ async function stay() {
   layer(() => { if (!W.list) { if (camLive()) drawFrame(CAM.frames[CAM.frames.length - 1], coarse ? .52 : .56); else { ctx.fillStyle = C.mid; for (const d of dots) ctx.fillRect(snap(d[0]), snap(d[1]), S.s, S.s); } }
     text('REC', S.mx, BASE * S.s + S.lh, { col: C.hot }); if (Math.floor(S.t / 600) % 2) { ctx.fillStyle = C.hot; ctx.fillRect(snap(S.mx + S.cw * 3.6), snap(S.lh + S.s * 3), S.s * 7, S.s * 7); } text(tc(tNow()), S.mx + S.cw * 6, BASE * S.s + S.lh, { col: C.hot });
     drawList();
-    if (LINK.on && !W.follow) { LINK.y = W.list ? .92 : LINK.y; ctx.setTransform(1, 0, 0, 1, 0, 0); drawLinkOn(ctx); ctx.setTransform(1 / S.s, 0, 0, 1 / S.s, 0, 0); } });
+    if (W.list) LINK.y = .92; if (linkShown() && !W.follow) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawLinkOn(ctx); ctx.setTransform(1 / S.s, 0, 0, 1 / S.s, 0, 0); } });
   flash(70); WEB.faceIcon = camLive();
   await pause(1600); await tell('She is still watching.', 'I’m still watching.', Y);
   await sink(4000);

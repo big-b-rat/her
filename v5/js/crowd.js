@@ -149,7 +149,8 @@ function btext(g, str, x, y, col) { g.font = fontPx(FB); g.textBaseline = 'alpha
 /* ---------- the links: the only things on the page that are plainly there ---------- */
 const LINK = { t: 'Seeing comes before words.', visited: false, on: true, world: false, y: .5, box: null, pulse: false };
 function linkRows() { return wrap(LINK.t, Math.max(10, Math.min(S.wrapCols, S.cols - 2))); }
-function overLink(nx, ny) { const b = LINK.box; if (!b || !LINK.on) return false; const x = nx * S.Wb, y = ny * S.Hb; return x > b.x - CB && x < b.x + b.w + CB && y > b.y - 5 && y < b.y + b.h + 4; }
+const linkShown = () => LINK.on && !(W.list && (listY0() + W.list.length + 3) * LB > S.Hb * LINK.y - LB);
+function overLink(nx, ny) { const b = LINK.box; if (!b || !linkShown()) return false; const x = nx * S.Wb, y = ny * S.Hb; return x > b.x - CB && x < b.x + b.w + CB && y > b.y - 5 && y < b.y + b.h + 4; }
 CR.hover.push(overLink);
 function drawLinkOn(g) { const rows = linkRows(), w = Math.max(...rows.map(r => r.length)) * CB, h = rows.length * LB; let x, y;
   if (LINK.world) { [x, y] = toBuf(0, 0); x -= w >> 1; y -= h >> 1; } else { x = Math.round((S.Wb - w) / 2); y = Math.round(S.Hb * LINK.y - h / 2); }
@@ -209,7 +210,7 @@ function drawWorld() {
     for (const c of CR.crumbs) { const x = c.x - ox, y = c.y - oy; if (x < -8 || y < -8 || x > S.Wb + 8 || y > S.Hb + 8) continue; for (const q of c.pix) ctx.fillRect(x + q[0], y + q[1], 1, 1); } }
   /* a touch that isn't yours */
   if (CR.fake) { const a = now() - CR.fake.at; if (a < 900) drawGhost(ctx, Math.round(CR.fake.x * S.Wb), Math.round(CR.fake.y * S.Hb), true, a < 500 ? C.hot : C.mid); else CR.fake = null; }
-  if (LINK.on && !LINK.world) drawLinkOn(ctx);
+  if (linkShown() && !LINK.world) drawLinkOn(ctx);
   back();
 }
 /* ---------- afterwards: the others' visits, to choose from. Pick one and you watch where it looked, from its start ---------- */

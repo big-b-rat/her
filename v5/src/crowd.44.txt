@@ -930,9 +930,16 @@ function linkRows() {
     )
   );
 }
+const linkShown = () =>
+  LINK.on &&
+  !(
+    W.list &&
+    (listY0() + W.list.length + 3) * LB >
+      S.Hb * LINK.y - LB
+  );
 function overLink(nx, ny) {
   const b = LINK.box;
-  if (!b || !LINK.on) return false;
+  if (!b || !linkShown()) return false;
   const x = nx * S.Wb,
     y = ny * S.Hb;
   return (
@@ -1356,7 +1363,7 @@ Math.round(
       );
     else CR.fake = null;
   }
-  if (LINK.on && !LINK.world)
+  if (linkShown() && !LINK.world)
     drawLinkOn(ctx);
   back();
 }
