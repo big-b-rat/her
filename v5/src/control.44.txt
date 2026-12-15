@@ -77,6 +77,39 @@ c.y +
     }
   }
 );
+/* she takes the whole screen */
+const canFull = () =>
+  !!document.documentElement
+    .requestFullscreen;
+function goFull() {
+  try {
+    const p =
+      document.documentElement.requestFullsc
+        reen(
+        { navigationUI: 'hide' }
+      );
+    return p && p.then
+      ? p.then(
+          () => true,
+          () => false
+        )
+      : Promise.resolve(true);
+  } catch (e) {
+    return Promise.resolve(false);
+  }
+}
+let fullAt = -1e9;
+document.addEventListener(
+  'fullscreenchange',
+  () => {
+    fullAt = now();
+    bus.emit(
+      document.fullscreenElement
+        ? 'fullIn'
+        : 'fullOut'
+    );
+  }
+);
 /* every pixel of this window */
 const pxMine = () =>
   Math.round(

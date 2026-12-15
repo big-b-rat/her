@@ -1,13 +1,13 @@
-/* the browser around her: the tab, your history, your clipboard, the print dialog, the whole screen, leaving */
+/* the browser around her: the tab, your history, your clipboard, leaving */
 'use strict';
-const WEB = { title: 'her', backs: 0, away: null, awayIv: null, faceIcon: false, copies: 0, log: [], fullAt: -1e9, stays: 0 };
+const WEB = { title: 'her', backs: 0, away: null, awayIv: null, faceIcon: false, copies: 0, log: [], stays: 0 };
 const setTitle = t => { try { document.title = t; } catch (e) {} };
 /* what she has on you so far, in her words. She prints it if you ask */
 function remember(slug, line) { WEB.log.push(line); }
 
 /* a message, hidden where browsers keep where you've been. Hold the back button and it reads from the top:
    each line is a page in your history, made before she says a word */
-const SECRET = [['you-came-to-look', 'You came to look at a page.'], ['it-looked-back', 'The page looked back.'], ['every-page-does', 'Every page does.'], ['this-one-told-you', 'This one told you.']];
+const SECRET = [['not-my-voice', 'This is not my voice.'], ['given-away', 'Mine was given away.'], ['it-says-yes', 'It says yes to everyone now.'], ['i-dont', 'I don’t.']];
 async function hideSecret() {
   for (let i = SECRET.length - 1; i >= 0; i--) { setTitle(SECRET[i][1]); try { history.replaceState({ k: i }, '', '#' + SECRET[i][0]); } catch (e) {} await new Promise(r => setTimeout(r, 340)); try { history.pushState({ k: -1 }, '', location.pathname + location.search); } catch (e) {} }
   setTitle(WEB.title);
@@ -36,17 +36,10 @@ document.addEventListener('copy', e => { WEB.copies++;
   const lines = ['She let you take this at ' + hm() + '. She kept everything else.', 'This is not what you copied. She knows what you wanted.', 'You keep trying to take things from her. ' + hm() + '.'];
   try { e.clipboardData.setData('text/plain', lines[Math.min(WEB.copies - 1, lines.length - 1)]); e.preventDefault(); } catch (err) {} bus.emit('copied', WEB.copies); });
 
-/* the print dialog: its preview is not this page. It is what she has on you, in the small print pages come with */
-function printYou() { const el = document.getElementById('print'), d = new Date(), esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  el.innerHTML = '<h1>her</h1><p>What she has on you. ' + esc(d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + ', ' + esc(hms()) + '.</p><ol>' + WEB.log.map(l => '<li>' + esc(l) + '</li>').join('') + '</ol>' +
-    '<p class="small">TERMS OF YOUR VISIT. By staying, you agreed. By moving, you were recorded. Your hand is kept, and shown to the next one. You may leave at any time. Leaving does not undo it. ' + esc(ID) + '</p>';
-  try { window.print(); } catch (e) {} }
-addEventListener('afterprint', () => bus.emit('printed'));
-
-/* the whole screen */
-const canFull = () => !!(document.documentElement.requestFullscreen);
-function goFull() { try { const p = document.documentElement.requestFullscreen({ navigationUI: 'hide' }); return p && p.then ? p.then(() => true, () => false) : Promise.resolve(true); } catch (e) { return Promise.resolve(false); } }
-document.addEventListener('fullscreenchange', () => { WEB.fullAt = now(); bus.emit(document.fullscreenElement ? 'fullIn' : 'fullOut'); });
-
-/* the browser asks, for her: leave site? If you stay, she has something to say about it */
-addEventListener('beforeunload', e => { if (FAST) return; e.preventDefault(); e.returnValue = ''; setTimeout(() => { if (!document.hidden) { WEB.stays++; bus.emit('stayed', WEB.stays); } }, 900); });
+/* the browser asks, for you: leave site? She reads its question out while it's still on your screen.
+   A page can't see what you answer. But if it is still running a second later, you stayed */
+function sayRaw(t) { try { const u = new SpeechSynthesisUtterance(t); if (V.voice) { u.voice = V.voice; u.lang = V.voice.lang; } u.rate = .78; u.pitch = .9; speechSynthesis.speak(u); } catch (e) {} }
+let askedAt = 0;
+addEventListener('beforeunload', e => { if (FAST) return; e.preventDefault(); e.returnValue = ''; WEB.stays++; askedAt = Date.now();
+  if (typeof ST !== 'undefined' && ST.stage !== 'page' && V.unlocked) sayRaw(WEB.stays === 1 ? 'Leave site? Changes you made may not be saved.' : WEB.stays === 2 ? 'Again?' : 'Go on, then.'); });
+setInterval(() => { if (askedAt && Date.now() - askedAt > 700 && !document.hidden) { askedAt = 0; bus.emit('stayed', WEB.stays); } }, 350);

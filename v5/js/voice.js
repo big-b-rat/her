@@ -75,7 +75,10 @@ document.addEventListener('visibilitychange', () => { document.hidden ? sleepV(t
 addEventListener('pagehide', sleepV); addEventListener('beforeunload', sleepV);
 setInterval(() => { if (!screenAlive() && !document.hidden) sleepV(); else if (!document.hidden && V.asleep && screenAlive()) wakeV(); }, 400);
 
-/* from a tab you can't see: slowly, one sentence at a time, after whatever she was already saying. Only on a computer */
-function sayAway(beats) { if (!synth || !V.unlocked || coarse) return; beats = (Array.isArray(beats) ? beats : [beats]).filter(Boolean); let i = 0;
-  const next = () => { if (i >= beats.length || !document.hidden) return; try { const u = new SpeechSynthesisUtterance(beats[i++]); if (V.voice) { u.voice = V.voice; u.lang = V.voice.lang; } u.rate = .62; u.pitch = .85; u.onend = () => setTimeout(next, 1100); synth.speak(u); } catch (e) {} };
+/* from a tab you can't see: she goes on talking, slowly, one thing after another, for as long as you're gone. Only on a computer */
+const AWAYV = { timer: 0, said: 0, on: false };
+function awayStart(lines, gapMs) { if (!synth || !V.unlocked || coarse) return; AWAYV.said = 0; AWAYV.on = true; let i = 0;
+  const one = (beats, k, done) => { if (k >= beats.length || !AWAYV.on) return done(); try { const u = new SpeechSynthesisUtterance(beats[k]); if (V.voice) { u.voice = V.voice; u.lang = V.voice.lang; } u.rate = .62; u.pitch = .85; let ended = false; const nx = () => { if (ended) return; ended = true; AWAYV.timer = setTimeout(() => one(beats, k + 1, done), 1200); }; u.onend = nx; u.onerror = nx; setTimeout(nx, 9000); synth.speak(u); } catch (e) { done(); } };
+  const next = () => { if (!AWAYV.on || !document.hidden) return; const beats = lines[Math.min(i++, lines.length - 1)]; one(beats, 0, () => { AWAYV.said++; AWAYV.timer = setTimeout(next, i > lines.length ? gapMs * 2.2 : gapMs); }); };
   next(); }
+function awayStop() { AWAYV.on = false; clearTimeout(AWAYV.timer); return AWAYV.said; }

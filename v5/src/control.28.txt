@@ -128,6 +128,49 @@ c.y +
     }
   }
 );
+/* she takes the whole
+  screen */
+const canFull = () =>
+  !!document.documentElement
+    .requestFullscreen;
+function goFull() {
+  try {
+    const p =
+      document.documentEleme
+        nt.requestFullscreen
+        (
+        {
+          navigationUI:
+'hide'
+        }
+      );
+    return p && p.then
+      ? p.then(
+          () => true,
+          () => false
+        )
+      : Promise.resolve(
+          true
+        );
+  } catch (e) {
+    return Promise.resolve(
+      false
+    );
+  }
+}
+let fullAt = -1e9;
+document.addEventListener(
+  'fullscreenchange',
+  () => {
+    fullAt = now();
+    bus.emit(
+      document.fullscreenEle
+        ment
+        ? 'fullIn'
+        : 'fullOut'
+    );
+  }
+);
 /* every pixel of this
   window */
 const pxMine = () =>

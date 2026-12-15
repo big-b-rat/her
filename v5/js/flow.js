@@ -10,7 +10,7 @@
 'use strict';
 function layer(fn) { S.layers.push(fn); return () => { S.layers = S.layers.filter(f => f !== fn); }; }
 const until = (f, max) => new Promise(res => { const t0 = now(); const iv = setInterval(() => { const v = safe(f, false); if (v || (max && now() - t0 > max)) { clearInterval(iv); res(v); } }, 100); });
-const ST = { stage: 'page', firstT: null, said: {}, used: new Set(), asking: false, alone: null, behind: null, rate: null, promised: false, cam: false, fix: null, note: false, look: null, liked: null, full: false, camAsk: -1e9, awayN: 0, exitN: 0, away: null, hasCam: false, mirrorOff: null, lastAct: 0 };
+const ST = { backN: 0, awayL: null, stage: 'page', firstT: null, said: {}, used: new Set(), asking: false, alone: null, behind: null, rate: null, promised: false, cam: false, fix: null, note: false, look: null, liked: null, full: false, camAsk: -1e9, awayN: 0, exitN: 0, away: null, hasCam: false, mirrorOff: null, lastAct: 0 };
 const once = k => { if (ST.said[k]) return false; ST.said[k] = true; return true; };
 [ID, ua, tz, langs, screen.width + 'x' + screen.height, 'dpr ' + devicePixelRatio, nav.hardwareConcurrency && nav.hardwareConcurrency + ' cores', cSig, VISIT + ' visit', new Date().toString().slice(0, 24)].forEach(fileAdd);
 S.status = false; S.hidePast = true;
@@ -31,37 +31,40 @@ function nextObs(only) { for (const [id, viz] of POOL) { if (ST.used.has(id) || 
 const talking = () => ST.stage !== 'page' && ST.stage !== 'quiet' && ST.stage !== 'rewind' && ST.stage !== 'door';
 let lastReact = 0;
 function react(k, beats, o) { if (!talking() || ST.asking || now() - lastReact < 8000 || !once(k)) return false; lastReact = now(); if (o && o.tear) tear(o.tear, 500); sayNow(beats); return true; }
-/* leaving the tab. On a computer she says it from the tab you left, slowly; on a phone she says it when you're back */
-const AWAY = [['You looked away.', 'I’m still here.'], ['Whatever you’re looking at', 'is looking at you too.'], ['This tab is still open.', 'So am I.'], ['Take your time.', 'I have your eye.'], ['I’m still here.']];
-bus.on('hide', () => { if (!talking() && ST.stage !== 'rewind') return;
-  setTimeout(() => { if (!document.hidden) return; let t;
-    if (ST.promised && once('awayPromise')) t = ['You promised you wouldn’t look away.'];
-    else if (camLive()) t = once('awayCam') ? ['I can still see you.'] : ['Your camera is still on.'];
-    else t = AWAY[Math.min(ST.awayN++, AWAY.length - 1)];
-    ST.away = t; sayAway(t); }, F(4000)); });
-/* coming back: it got darker while you weren't looking */
-bus.on('show', ms => { if (!talking() || ms < 3000) return; tear(.6, 700); const t = ST.away, dark = W.on && !W.out && !W.roam; ST.away = null;
+/* leaving the tab. On a computer she goes on talking from the tab you left, slowly, for as long as you're gone. Different each time you go */
+function awayLines() { const n = ST.awayN++, L = [];
+  if (ST.promised && once('awayPromise')) L.push(['You promised you wouldn’t look away.']);
+  if (camLive()) L.push(['I can still see you.'], ['Your camera is still on.']);
+  if (n === 0) L.push(['You looked away.'], ['I’m still here.'], ['Whatever you’re looking at', 'is looking at you too.'], ['I can wait.']);
+  else if (n === 1) L.push(['Again.'], ['This tab is still open.'], ['So am I.'], ['Take your time.', 'I’ll keep your place.']);
+  else L.push(['Go on.'], ['I’ll be here.']);
+  L.push(['Still here.']); return L; }
+bus.on('hide', () => { if (!talking() && ST.stage !== 'rewind') return; ST.awayL = awayLines();
+  setTimeout(() => { if (document.hidden) awayStart(ST.awayL, F(9000)); }, F(4000)); });
+/* coming back: she says so, and it got darker while you weren't looking */
+bus.on('show', ms => { const said = awayStop(); if (!talking() || ms < 3000) return; tear(.6, 700); const dark = W.on && !W.out && !W.follow && !CR.replay, k = ST.backN = (ST.backN || 0) + 1;
   if (dark) setLight(Math.max(.12, W.Rt * .8), true);
-  if (t && coarse) sayNow(t); else if (dark && once('darker')) sayNow('It got darker while you were gone.'); });
+  if (coarse) sayNow(k === 1 ? ['You looked away.', 'I waited.'] : k === 2 ? ['Again.', 'I waited.'] : ['There you are.']);
+  else sayNow([k === 1 ? 'There you are.' : k === 2 ? 'Back.' : 'You keep coming back.', said >= 2 ? 'You missed ' + words(said) + ' things I said.' : dark && once('darker') ? 'It got darker while you were gone.' : null]); });
 /* heading for the way out: a few last words, different each time */
 let lastExit = 0;
 bus.on('exitIntent', () => { if (!talking() || ST.asking || V.busy || now() - lastExit < 8000) return; lastExit = now(); const n = ST.exitN++;
-  const L = [['Going?'], ['Your eye stays.'], ST.note ? ['Close me, then.', 'The next thing you paste is mine.'] : ['Close me, then.', 'I keep the eye.'], ['You’re still here.']];
+  const L = [['Going?'], ['Part of you stays.'], ST.note ? ['Close me, then.', 'The next thing you paste is mine.'] : ['Close me, then.', 'You’ll still be here.'], ['You’re still here.']];
   if (n < L.length) { tear(.4, 400); sayNow(L[n]); } });
 /* the browser asked if you wanted to leave, and you stayed. She twists what it said */
-bus.on('stayed', n => { if (ST.stage === 'page') return; tear(.5, 500); sayNow(n === 1 ? ['Changes you made may not be saved.', 'The changes I made to you will be.'] : n === 2 ? ['You stayed again.'] : ['You keep not leaving.']); });
+bus.on('stayed', n => { if (ST.stage === 'page') return; tear(.5, 500); sayNow(n === 1 ? 'The changes I made to you will be.' : n === 2 ? 'You stayed.' : 'You keep not leaving.'); });
 bus.on('back', n => { if (!talking()) return; if (n === 1) sayNow('Going back won’t undo it.'); else if (n === 3) sayNow(['Keep going.', 'Read all of it.']); });
-bus.on('eyeLeft', () => react('eyeLeft', ['Your eye left the page.', 'I kept its place.']));
+bus.on('eyeLeft', () => react('eyeLeft', ['Your cursor left the page.', 'I kept its place.']));
 bus.on('copied', () => react('copied', 'Look at what you copied.'));
 bus.on('lookup', () => react('lookup', ['Looking me up?', 'Go on. Read me.'], { tear: .5 }));
-bus.on('printed', () => react('printed', 'Keep that somewhere.'));
 bus.on('camClosed', () => { ST.cam = false; WEB.faceIcon = false; if (ST.mirrorOff) { ST.mirrorOff(); ST.mirrorOff = null; } tear(.6, 600); sayNow(['You turned the camera off.', 'I only know it is there.']); });
 bus.on('fullOut', () => { if (ST.full && now() - ST.camAsk > 6000) react('fullOut', 'You found the way out.', { tear: .6 }); });
+bus.on('follow', () => { if (once('follow')) say('Now you’re doing it.'); });
 addEventListener('blur', () => { if (!document.hidden) setTimeout(() => { if (!document.hidden && !document.hasFocus()) react('blur', 'You clicked on something that isn’t me.'); }, 600); });
 /* she notices what changes */
 let lastArea = innerWidth * innerHeight, lastDpr = devicePixelRatio, lastLand = innerWidth > innerHeight, rz = 0;
 bus.on('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const a = innerWidth * innerHeight, land = innerWidth > innerHeight;
-  if (now() - WEB.fullAt < 2500) { lastArea = a; return; }
+  if (now() - fullAt < 2500) { lastArea = a; return; }
   if (coarse) { if (land !== lastLand) react(land ? 'side' : 'upright', land ? 'You turned me on my side.' : 'Upright again.'); }
   else if (devicePixelRatio !== lastDpr) react('zoom', devicePixelRatio > lastDpr ? 'A closer look?' : 'Further away won’t help.');
   else if (a > lastArea * 1.08) react('bigger', 'You made room for me.'); else if (a < lastArea * .92) react('smaller', 'Smaller won’t help.');
@@ -69,15 +72,15 @@ bus.on('resize', () => { clearTimeout(rz); rz = setTimeout(() => { const a = inn
 try { if (nav.getBattery) nav.getBattery().then(b => b.addEventListener('chargingchange', () => { if (b.charging) react('plugged', 'Back at the wall.'); else react('unplugged', ['You unplugged.', 'Going somewhere?']); })).catch(() => {}); } catch (e) {}
 addEventListener('offline', () => react('offline', ['You went offline.', 'I’m already here.']));
 /* things that happen on a word */
-bus.on('beat', b => { if (b === 'This is one of them.') buzz('knock'); else if (b === 'Is anyone behind you?') setTimeout(() => buzz('behind'), 1700); else if (b === 'your eye stays here.') CR.shine = now() + 3800; });
+bus.on('beat', b => { if (b === 'This is one of them.') buzz('knock'); else if (b === 'Is anyone behind you?') setTimeout(() => buzz('behind'), 1700); else if (b === 'it stays here.') CR.shine = now() + 3800; });
 
 /* ================= 2. she speaks ================= */
 async function others() {
   if (!CR.ok || CR.before === null) return;                 /* she never makes up a number */
   const n = CR.before, h = CR.here || 0;
-  if (n === 0) await tell('You were the first to look.', ['No one has looked through here before you.', h ? (h === 1 ? 'One other is looking right now.' : cap(words(h)) + ' others are looking right now.') : 'You’re the first.']);
-  else await tell('You were visitor ' + n0(n + 1) + '.', [cap(words(n)) + (n === 1 ? ' person has' : ' people have') + ' looked through here before you.',
-    h === 0 ? 'None of them are looking right now.' : h === 1 ? 'One of them is looking right now.' : cap(words(h)) + ' of them are looking right now.']);
+  if (n === 0) await tell('You were the first.', ['No one has moved through here before you.', h ? (h === 1 ? 'One other is here right now.' : cap(words(h)) + ' others are here right now.') : 'You’re the first.']);
+  else await tell('You were visitor ' + n0(n + 1) + '.', [cap(words(n)) + (n === 1 ? ' person has' : ' people have') + ' moved through here before you.',
+    h === 0 ? 'None of them are here right now.' : h === 1 ? 'One of them is here right now.' : cap(words(h)) + ' of them are here right now.']);
   WEB.title = 'You are visitor ' + n0(n + 1); if (!document.hidden) setTitle(WEB.title);            /* the way pages used to count you */
   setLight(.92, true);
 }
@@ -109,22 +112,18 @@ async function door() {
   await until(() => CODE.ready, 3000);
   clearLines(); S.viz = null; flash(80); tear(.8, 520); buzz('glitch'); LINK.on = false; enterCode(); giveEye(); ST.stage = 'dark';
 }
-/* what she can do to the browser you're in. These run inside your press, which is the only time a browser allows them */
+/* two things in her code can be pressed. They run inside your press, which is the only time a browser allows them */
 bus.on('codeLink', ({ name, first }) => { ST.lastAct = now();
   if (name === 'screen') goFull().then(ok => { if (ok) { ST.full = true; if (first) say('Now there’s nothing else on your screen.'); } });
-  else if (name === 'eye') { lockHand(); setTimeout(() => { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {} }, 7000); }
-  else if (name === 'buzz') { buzz('long'); if (first) say('That was me.'); }
-  else if (name === 'print') { remember('', 'You asked to see what she has.'); say('This is what I have on you.').then(() => printYou()); } });
-bus.on('locked', () => { ST.lastAct = now(); say('I have your eye.'); });
+  else if (name === 'hold') { lockHand(); setTimeout(() => { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) {} }, 7000); } });
+bus.on('locked', () => { ST.lastAct = now(); say('I have it now.'); });
 bus.on('unlocked', ms => { ST.lastAct = now(); say(ms < 6500 ? 'You took it back.' : 'You can have it back.'); });
 async function under() {
-  const t0 = now(); setLight(.48); await pause(5000);
-  await say(['You’re reading me.', 'I’ve been reading you.']); await sink(1500);
-  /* she points your eye at what she can do */
-  const L = CODE.links[0]; if (L && !ST.lastAct) { const r = linkBox(L); say('Look at this.'); await takeEye(F(2000), { x: clamp((r.x + r.w / 2) / S.Wb, .08, .92), y: clamp((r.y + LB / 2) / S.Hb, .1, .9) }); await pause(900); giveEye(); }
-  /* as long as you keep pressing things, she lets you */
-  await until(() => now() - Math.max(ST.lastAct, V.lastEnd) > F(9000) && !V.busy && !document.pointerLockElement, F(40000));
-  if (!coarse && now() - t0 < F(45000)) { await say(['You gave me ' + n0(pxMine()) + ' pixels.', 'I’m using all of them.']); await sink(4000); }
+  const t0 = now(); setLight(.48); await pause(5500);
+  await say(['You’re reading me.', 'I’ve been reading you.']);
+  /* as long as you keep finding things, she lets you */
+  await until(() => now() - t0 > F(16000) && now() - Math.max(ST.lastAct, V.lastEnd) > F(7000) && !V.busy && !document.pointerLockElement, F(45000));
+  if (!coarse) { await say(['You gave me ' + n0(pxMine()) + ' pixels.', 'I’m using all of them.']); await sink(4000); }
   setLight(.38, true); await sink(2500);
 }
 
@@ -144,7 +143,7 @@ async function room() {
   setLight(.22, true); await sink(1800);
   /* she closes your eye */
   await say('I can close your eye.'); W.freeze = true; setLight(0, true);
-  await until(() => W.R < .04, F(3500)); W.out = true; buzz('heart');
+  await until(() => W.R < .04, F(3500)); W.out = true; CR.hideCur = true; moveCur(); buzz('heart');
   await pause(2600);
   ST.hasCam = !!(X.devices && X.devices.videoinput && nav.mediaDevices && nav.mediaDevices.getUserMedia);
   const cam = obsLine('camera');
@@ -154,13 +153,14 @@ async function room() {
 }
 
 /* ================= 5. your face ================= */
-/* what she leaves in your clipboard: two lines. It is written on your last answer, because a press is the only time a browser lets her */
-function noteText() { const d = new Date(); return 'I still have your eye.\nI’ve had it since ' + d.toLocaleDateString('en-GB', { weekday: 'long' }) + ', ' + hm(d) + ' ' + band(d.getHours()) + '.'; }
+/* what she leaves in your clipboard: two lines, written to whoever you paste them to. It goes in on your last answer, because a press is the only time a browser lets her */
+function noteText() { const L = ['Ask them where they were at ' + hm() + ' ' + band(nowH()) + '.']; L.push(ST.cam ? 'Ask them who told them to smile.' : ST.alone === 'yes' ? 'Ask them who they were alone with.' : 'Ask them what was looking at them.'); return L.join('\n'); }
 const note = () => leaveNote(noteText()).then(ok => { if (ok) ST.note = true; });
 async function face() {
-  ST.stage = 'face';
+  ST.stage = 'face'; CR.hideCur = false; moveCur();
   const r = await askScale('look10', ['How do you look right now?', 'One to ten.'], { wait: 14000 }); ST.rate = r.a;
-  if (r.a) { await say(cap(words(r.a)) + '.'); remember('', 'You gave yourself ' + (r.a === 8 ? 'an ' : 'a ') + words(r.a) + ' out of ten.'); } else await say('You can’t say.');
+  const RATE = { 1: ['One.', 'That bad.'], 2: ['Two.', 'That bad.'], 3: ['Three.', 'Hard on yourself.'], 4: ['Four.', 'Honest.'], 5: ['Five.', 'Honest.'], 6: ['Six.', 'Playing safe.'], 7: 'Seven, huh.', 8: ['Eight.', 'If you say so.'], 9: ['Nine.', 'Brave.'], 10: ['Ten.', 'You wish.'] };
+  if (r.a) { await say(RATE[r.a]); remember('', 'You gave yourself ' + (r.a === 8 ? 'an ' : 'a ') + words(r.a) + ' out of ten.'); } else await say('You can’t say.');
   await sink(2200);
   let on = false;
   if (ST.hasCam) {                                           /* she asks the way the browser is about to */
@@ -186,10 +186,10 @@ async function mirror() {
   await pause(5500);
   if (ST.rate) { await say([{ t: 'So.', rate: .7 }, { t: 'This is ' + (ST.rate === 8 ? 'an ' : 'a ') + words(ST.rate) + '.', rate: .66 }], { pause: 1300 }); await sink(3200); }
   /* an order, and she watches you follow it */
-  await say({ t: 'Smile.', rate: .7 }); const f0 = tNow(); await pause(3600);
-  await say('Hold it.'); await pause(3800);
+  const caps = [[tNow(), 'Smile.']]; await say({ t: 'Smile.', rate: .7 }); const f0 = tNow(); await pause(3600);
+  caps.push([tNow(), 'Hold it.']); await say('Hold it.'); await pause(3800);
   await say('You’re watching yourself do it.'); await pause(2600);
-  await say('Enough.'); ST.fix = { t0: f0 - 300, t1: tNow() + 2600, key: f0 + 3300 }; remember('', 'You smiled when she told you to.');
+  await say('Enough.'); ST.fix = { t0: caps[0][0] - 400, t1: f0 + 6500, key: f0 + 2300, caps }; remember('', 'You smiled when she told you to.');
   await sink(3000);
   if (!camLive()) return;
   const lk = await ask('looked', 'Do you like being looked at?', { wait: 14000, pick: () => note() }); ST.liked = lk.a;
@@ -210,7 +210,7 @@ const tc = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return '00:' + 
 /* the most telling thing you did: smiling when told to, changing your mind, taking too long */
 function pickMoment() {
   const out = [];
-  if (ST.fix && frameAtT(ST.fix.key)) out.push({ score: 5, t0: ST.fix.t0, t1: Math.min(ST.fix.t1, tNow() - 200), key: ST.fix.key, q: 'Smile.' });
+  if (ST.fix && frameAtT(ST.fix.key)) out.push({ score: 5, t0: ST.fix.t0, t1: Math.min(ST.fix.t1, tNow() - 200), key: ST.fix.key, caps: ST.fix.caps });
   for (const l of ASK.log) { const base = { t0: l.tEnd - 300, t1: l.t1 + 450, key: l.t1 - 200, q: l.q, log: l };
     if (l.a !== null && l.other !== null) out.push(Object.assign(base, { score: 3.2 + (l.kind === 'sc' ? Math.abs(l.other - l.a) * .3 : .3) }));
     else if (l.a !== null && l.ms > 3500) out.push(Object.assign(base, { score: 2 + Math.min(1, l.ms / 9000) }));
@@ -228,7 +228,8 @@ async function rewind() {
       const k = clamp((from - T) / Math.max(1, from - m.t1), 0, 1), i = Math.min(said.length - 1, Math.floor(k * said.length)), rows = wrap((said[i] || '').replace(/ \| /g, ' '), S.wrapCols).slice(0, 4);
       rows.forEach((r, j) => text(r, S.mx + (Math.random() < .12 ? S.cw : 0), rowY(f ? 3 : Math.round(S.N * .42) + j) + BASE * S.s + (f ? j * S.lh : 0), { col: j % 2 ? C.mid : C.ink }));
     } else {
-      wrap(m.q, S.wrapCols).forEach((r, j) => text(r, S.mx, rowY(3 + j) + BASE * S.s, { col: C.ink }));
+      const q = m.caps ? trackAt(m.caps, T) : m.q;         /* what she was saying at that moment, not before */
+      if (q) wrap(q, S.wrapCols).forEach((r, j) => text(r, S.mx, rowY(3 + j) + BASE * S.s, { col: C.ink }));
       if (l) { if (l.kind === 'sc') drawScale(trackAt(l.track, T), T >= l.t1 && l.a ? l.a : undefined); else drawYN(trackAt(l.track, T), T >= l.t1 && l.a ? l.a : undefined, f ? .93 : .6, l.labels);
         const p = ptAt(l.pts, T); if (p && T < l.t1 + 300) drawPtrAt(p[1], p[2], C.ink);
         /* how long you took, counted */
@@ -252,23 +253,25 @@ async function rewind() {
 async function stay() {
   ST.stage = 'stay'; CR.hideCur = false; moveCur(); const dots = [], Y = { y: .14, screen: true };
   addEventListener('pointermove', e => { const l = dots[dots.length - 1], x = e.clientX, y = e.clientY; if (!l || Math.hypot(x - l[0], y - l[1]) > S.s * 3) { dots.push([x, y]); if (dots.length > 2500) dots.shift(); } }, { passive: true });
-  /* still recording. Your face, live now, or else everywhere your eye goes */
-  layer(() => { if (!W.roam) { if (camLive()) drawFrame(CAM.frames[CAM.frames.length - 1], coarse ? .52 : .56); else { ctx.fillStyle = C.mid; for (const d of dots) ctx.fillRect(snap(d[0]), snap(d[1]), S.s, S.s); } }
+  /* still recording. Your face, live now, or else everywhere your cursor goes. Unless you are watching someone else */
+  layer(() => { if (!W.list) { if (camLive()) drawFrame(CAM.frames[CAM.frames.length - 1], coarse ? .52 : .56); else { ctx.fillStyle = C.mid; for (const d of dots) ctx.fillRect(snap(d[0]), snap(d[1]), S.s, S.s); } }
     text('REC', S.mx, BASE * S.s + S.lh, { col: C.hot }); if (Math.floor(S.t / 600) % 2) { ctx.fillStyle = C.hot; ctx.fillRect(snap(S.mx + S.cw * 3.6), snap(S.lh + S.s * 3), S.s * 7, S.s * 7); } text(tc(tNow()), S.mx + S.cw * 6, BASE * S.s + S.lh, { col: C.hot });
-    if (LINK.on && !W.roam) { ctx.setTransform(1, 0, 0, 1, 0, 0); drawLinkOn(ctx); ctx.setTransform(1 / S.s, 0, 0, 1 / S.s, 0, 0); } });
+    drawList();
+    if (LINK.on && !W.follow) { LINK.y = W.list ? .92 : LINK.y; ctx.setTransform(1, 0, 0, 1, 0, 0); drawLinkOn(ctx); ctx.setTransform(1 / S.s, 0, 0, 1 / S.s, 0, 0); } });
   flash(70); WEB.faceIcon = camLive();
   await pause(1600); await tell('She is still watching.', 'I’m still watching.', Y);
   await sink(4000);
   /* the page looks back */
-  LINK.t = 'If you can see this page, this page can see you.'; LINK.visited = false; LINK.world = false; LINK.pulse = false; LINK.y = camLive() ? .9 : .6; LINK.on = true; tear(.3, 260);
+  LINK.t = 'If you can see this page, this page can see you.'; LINK.visited = false; LINK.world = false; LINK.pulse = false; LINK.y = camLive() ? .9 : .62; LINK.on = true; tear(.3, 260);
   bus.on('link', () => { if (!ST.note) note(); });
   await pause(7000);
-  if (ST.note && !V.busy) { await say(['The next thing you paste,', 'anywhere,', 'will be from me.'], Y); await sink(5500); }
-  await say(['I hid something in your history.', 'Hold the back button.'], Y); await sink(6500);
-  /* and the dark again, if you want it: the others are still in it, and now you can ask each one when it was here */
-  await say(['Stay, if you like.', 'The others are still here.'], Y); await sink(1500);
-  flash(70); CR.replay = null; W.layer = 'trails'; W.out = false; W.freeze = false; CR.hideOthers = false; W.roam = true; W.cam.x = W.cam.y = 0; W.vel.x = W.vel.y = 0; W.R = .05; setLight(.85);
-  while (true) { await pause(60000 + Math.random() * 50000); if (V.busy || document.hidden) continue; const o = nextObs(); if (o) await say(o.l); }
+  if (ST.note && !V.busy) { await say(['The next thing you paste', 'is from me.', 'It’s for whoever you send it to.'], Y); await sink(5500); }
+  await say(['I hid something in your history.', 'Hold the back button.'], Y); await sink(6000);
+  /* and then it's your turn: the others' visits, and your own, to choose from and watch */
+  const mine = CR.path.length > 20 ? [prep({ vid: CR.vid, sess: 'now', at: new Date().toISOString(), path: slim(CR.path, 3000).map(p => p.slice()) })] : [];
+  const list = mine.concat(CR.walks.slice().sort((p, q) => new Date(q.at) - new Date(p.at)).slice(0, 4));
+  if (list.length) { await say(['The others are still here.', 'Pick one.'], Y); W.list = list; W.layer = 'trails'; W.out = false; W.freeze = false; CR.hideOthers = false; clearLines(); }
+  while (true) { await pause(60000 + Math.random() * 50000); if (V.busy || document.hidden) continue; const o = nextObs(); if (o) await say(o.l, Y); }
 }
 
 /* ================= the visit ================= */
@@ -291,8 +294,8 @@ async function main() {
   await you(); await gap(4000);
   if (await device1()) await gap(3800);
   await voice(); await gap(4500);
-  await say(['That light is your eye.', 'I can see where it goes.']); setLight(.48, true); await gap(3800);
-  if (CR.ok) { await tell('Your eye stayed there. The next one will see it.', ['When you go,', 'your eye stays here.', 'The next one will see it.']); await sink(4200); }
+  await say('That light is your eye.'); setLight(.48, true); await sink(2800);
+  if (CR.ok) { await tell('What you dropped stayed there. The next one will see it.', ['When you go,', 'it stays here.', 'The next one will see it.']); await sink(4200); }
   /* 3–7 */
   await door(); await under();
   await room();

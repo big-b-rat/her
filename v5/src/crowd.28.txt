@@ -89,10 +89,8 @@ const CR = {
   hideOthers: false,
   hideCur: false,
   replay: null,
-  stamp: {
-    d: 0,
-    last: null
-  }
+  crumbs: [],
+  drops: []
 };
 const W = {
   on: false,
@@ -105,7 +103,8 @@ const W = {
   ring: null,
   out: false,
   freeze: false,
-  roam: false,
+  follow: null,
+  list: null,
   bx: 120,
   by: 70
 };
@@ -356,13 +355,22 @@ S.lh
     );
   else if (flag)
     pt.push(flag);
-  if (W.on)
-    stampPt(
+  if (W.on) {
+    const c = crumbPt(
       pt,
-      C.mid,
-      coarse,
-      CR.stamp
+      myCrumbs
     );
+    if (c) {
+      c.t0 = now();
+      CR.drops.push(c);
+      CR.crumbs.push(c);
+      if (
+        CR.crumbs.length >
+        4000
+      )
+        CR.crumbs.shift();
+    }
+  }
   CR.path.push(pt);
   lastRec = pt;
 }
@@ -608,6 +616,7 @@ function clampCam() {
   );
 }
 function stepCam() {
+  if (W.follow) return;
   if (W.glide) {
     W.cam.x +=
       (W.glide.x -
@@ -653,8 +662,8 @@ function stepCam() {
       const k =
           (m - dead) / m,
         g = coarse
-          ? 0.05
-          : 0.034;
+          ? 0.042
+          : 0.023;
       tx =
         dx * k * S.cols * g;
       ty = dy * k * S.N * g;
@@ -669,11 +678,11 @@ function stepCam() {
   clampCam();
 }
 
-/* ---------- what eyes
-  leave: not a line. The
-  cursor itself, again and
-  again, wherever it went
-  ---------- */
+/* ---------- what a cursor
+  leaves: not a line, not
+  itself. Pixels drop off it
+  as it goes, unevenly, like
+  crumbs ---------- */
 const TR =
     document.createElement(
       'canvas'
@@ -682,10 +691,94 @@ const TR =
 TR.width = W.bx * 2 * CB;
 TR.height = W.by * 2 * LB;
 const trPx = p => [
-    (p[1] + W.bx) * CB,
-    (p[2] + W.by) * LB
-  ],
-  STEP = 13;
+  (p[1] + W.bx) * CB,
+  (p[2] + W.by) * LB
+];
+function rng(seed) {
+  let x = seed >>> 0 || 1;
+  return () =>
+    (x =
+      (x * 1664525 +
+        1013904223) >>>
+      0) / 4294967296;
+}
+const crumbState =
+  seed => ({
+    d: 0,
+    next: 3,
+    last: null,
+    r: rng(seed)
+  });
+/* walk the path; every so
+  often, never evenly, a few
+  pixels fall just below
+  where the cursor was */
+function crumbPt(p, st) {
+  const [x, y] = trPx(p);
+  if (st.last) {
+    const d = Math.hypot(
+      x - st.last[0],
+      y - st.last[1]
+    );
+    st.d +=
+      d > 160 ? st.next : d;
+  }
+  st.last = [x, y];
+  if (st.d < st.next)
+    return null;
+  const r = st.r;
+  st.d = 0;
+  st.next =
+    r() < 0.14
+      ? 22 + r() * 22
+      : 3 + r() * r() * 16;
+  const n =
+      1 +
+      Math.floor(
+        r() * r() * 7
+      ),
+    pix = [],
+    cx = (r() - 0.5) * 5,
+    cy = 3 + r() * 7;
+  for (
+    let i = 0;
+    i < n;
+    i++
+  )
+    pix.push([
+      Math.round(
+        cx +
+          (r() - 0.5) *
+(2 + n)
+      ),
+      Math.round(
+        cy +
+          (r() - 0.5) *
+(2 + n * 0.7)
+      )
+    ]);
+  return {
+    x: Math.round(x),
+    y: Math.round(y),
+    pix
+  };
+}
+function bake(c, col) {
+  trx.fillStyle = col;
+  for (const q of c.pix)
+    trx.fillRect(
+      c.x + q[0],
+      c.y + q[1],
+      1,
+      1
+    );
+}
+const myCrumbs = crumbState(
+  parseInt(
+    CR.sess.slice(0, 8),
+    16
+  )
+);
 const GRING = (() => {
   const out = [],
     R = 5;
@@ -751,36 +844,6 @@ function drawGhost(
           1
         );
   });
-}
-function stampPt(
-  p,
-  col,
-  touch,
-  st
-) {
-  const [x, y] = trPx(p);
-  if (st.last) {
-    const d = Math.hypot(
-      x - st.last[0],
-      y - st.last[1]
-    );
-    if (d > 140)
-      st.d = STEP;
-    else st.d += d;
-  } else st.d = STEP;
-  st.last = [x, y];
-  if (st.d >= STEP) {
-    st.d = 0;
-    drawGhost(
-      trx,
-      Math.round(x),
-      Math.round(y),
-      touch,
-      col
-    );
-    return true;
-  }
-  return false;
 }
 /* a recorded visit. Older
   ones were kept as
@@ -848,17 +911,23 @@ rows +
   return w;
 }
 function stampWalk(w) {
-  const st = {
-    d: 0,
-    last: null
-  };
-  for (const p of w.path)
-    stampPt(
+  const st = crumbState(
+    parseInt(
+      cyrb(
+        String(
+          w.sess || w.vid
+        )
+      ).slice(0, 8),
+      16
+    )
+  );
+  for (const p of w.path) {
+    const c = crumbPt(
       p,
-      C.dim,
-      w.touch,
       st
     );
+    if (c) bake(c, C.mid);
+  }
   return w;
 }
 function idxAt(path, tt) {
@@ -883,13 +952,25 @@ function idxAt(path, tt) {
   */
 function ghostsNow() {
   const out = [];
-  for (const w of CR.walks)
-    {
+  for (const w of
+    CR.walks.concat(
+    W.follow &&
+      CR.walks.indexOf(
+        W.follow
+      ) < 0
+      ? [W.follow]
+      : []
+  )) {
     const tt =
-        (now() -
-          w.born +
-          w.off) %
-        (w.end + 5000),
+        w === W.follow
+          ? Math.min(
+  now() - w.fT0,
+  w.end
+)
+          : (now() -
+  w.born +
+  w.off) %
+(w.end + 5000),
       p =
         w.path[
           idxAt(
@@ -1580,7 +1661,11 @@ const lightBase = () =>
 /* ---------- drawing the
   world ---------- */
 function drawWorld() {
-  if (CR.replay) return;
+  if (
+    CR.replay &&
+    !W.follow
+  )
+    return;
   const id = () =>
       ctx.setTransform(
         1,
@@ -1614,7 +1699,21 @@ function drawWorld() {
       CR.hideOthers || W.out
         ? []
         : ghostsNow(),
-    Ls = [],
+    fg = W.follow
+      ? gs.find(
+          q =>
+q.w === W.follow
+        )
+      : null;
+  if (fg) {
+    W.cam.x +=
+      (fg.x - W.cam.x) *
+      0.07;
+    W.cam.y +=
+      (fg.y - W.cam.y) *
+      0.07;
+  }
+  const Ls = [],
     base = lightBase(),
     fl =
       1 +
@@ -1634,7 +1733,12 @@ function drawWorld() {
     Ls.push({
       x: ex,
       y: ey,
-      R: base * W.R * fl,
+      R:
+        base *
+        (W.follow
+          ? 0.2
+          : W.R) *
+        fl,
       k: 1,
       g: 0.2
     });
@@ -1652,21 +1756,34 @@ function drawWorld() {
       continue;
     q.bx = x;
     q.by = y;
-    Ls.push({
-      x,
-      y,
-      R: Math.max(
-        15,
-        base *
-          0.26 *
-          Math.max(
-0.6,
-Math.min(1, W.R)
-          )
-      ),
-      k: 0.8,
-      g: 0.14
-    });
+    Ls.push(
+      q === fg
+        ? {
+x,
+y,
+R: base * 0.62,
+k: 1,
+g: 0.2
+          }
+        : {
+x,
+y,
+R: Math.max(
+  15,
+  base *
+    0.26 *
+    Math.max(
+      0.6,
+      Math.min(
+        1,
+        W.R
+      )
+    )
+),
+k: 0.8,
+g: 0.14
+          }
+    );
   }
   lightMask(Ls);
   /* what is there */
@@ -1713,20 +1830,64 @@ Math.min(1, W.R)
       LINK.world
     )
       drawLinkOn(lcx);
+    /* what has just come
+      off your cursor is
+      still falling */
+    const ox = Math.round(
+        (W.cam.x + W.bx) *
+          CB -
+          S.Wb / 2
+      ),
+      oy = Math.round(
+        (W.cam.y + W.by) *
+          LB -
+          S.Hb / 2
+      );
+    CR.drops =
+      CR.drops.filter(c => {
+        const k =
+          (now() - c.t0) /
+          520;
+        if (k >= 1) {
+          bake(c, C.ink);
+          return false;
+        }
+        lcx.fillStyle =
+          C.hot;
+        const dy =
+          Math.round(
+(1 - k * k) * -5
+          );
+        for (const q of
+          c.pix)
+          lcx.fillRect(
+c.x + q[0] - ox,
+c.y +
+  q[1] -
+  oy +
+  dy,
+1,
+1
+          );
+        return true;
+      });
   }
   for (const q of gs)
     if (
       q.bx !== undefined &&
-      Math.floor(
-        S.t / 90 + q.x
-      ) % 13
+      (q === fg ||
+        Math.floor(
+          S.t / 90 + q.x
+        ) % 13)
     )
       drawGhost(
         lcx,
         q.bx,
         q.by,
         q.touch,
-        C.ink
+        q === fg
+          ? C.hot
+          : C.ink
       );
   /* seen only where a light
     falls */
@@ -1740,13 +1901,13 @@ Math.min(1, W.R)
   ctx.drawImage(GL, 0, 0);
   ctx.drawImage(LC, 0, 0);
   /* a phone has no cursor,
-    so your eye is drawn: a
-    ring, and what it's
-    fixed on */
+    so where you're looking
+    is drawn: a ring */
   if (
     coarse &&
     CR.me &&
-    !W.out
+    !W.out &&
+    !CR.hideCur
   )
     drawGhost(
       ctx,
@@ -1816,117 +1977,47 @@ Math.round(
           );
     }
   }
-  /* "your eye stays here":
-    for a moment, everywhere
-    you looked shows */
+  /* "it stays here": for a
+    moment, everything
+    you've dropped shows,
+    wherever it is */
   if (
     CR.shine > now() &&
     W.layer === 'trails'
   ) {
-    const st = {
-        d: 0,
-        last: null
-      },
-      col =
-        Math.floor(
-          S.t / 140
-        ) % 2
-          ? C.hot
-          : C.ink;
-    for (const p of CR.path)
-      {
-      const [tx, ty] =
-        trPx(p);
-      let hit = false;
-      if (st.last) {
-        const d =
-          Math.hypot(
-tx - st.last[0],
-ty - st.last[1]
-          );
-        if (d > 140)
-          st.d = STEP;
-        else st.d += d;
-      } else st.d = STEP;
-      st.last = [tx, ty];
-      if (st.d >= STEP) {
-        st.d = 0;
-        hit = true;
-      }
-      if (hit) {
-        const [x, y] =
-          toBuf(p[1], p[2]);
-        if (
-          x > -12 &&
-          y > -12 &&
-          x < S.Wb + 12 &&
-          y < S.Hb + 12
-        )
-          drawGhost(
-ctx,
-x,
-y,
-coarse,
-col
-          );
-      }
-    }
-  }
-  /* afterwards, you can ask
-    a ghost when it was here
-    */
-  if (W.roam && CR.me) {
-    let best = null,
-      bd = 16;
-    for (const q of gs) {
+    ctx.fillStyle =
+      Math.floor(
+        S.t / 140
+      ) % 2
+        ? C.hot
+        : C.ink;
+    const ox = Math.round(
+        (W.cam.x + W.bx) *
+          CB -
+          S.Wb / 2
+      ),
+      oy = Math.round(
+        (W.cam.y + W.by) *
+          LB -
+          S.Hb / 2
+      );
+    for (const c of
+      CR.crumbs) {
+      const x = c.x - ox,
+        y = c.y - oy;
       if (
-        q.bx === undefined
+        x < -8 ||
+        y < -8 ||
+        x > S.Wb + 8 ||
+        y > S.Hb + 8
       )
         continue;
-      const d = Math.hypot(
-        q.bx + 3 - ex,
-        q.by + 5 - ey
-      );
-      if (d < bd) {
-        bd = d;
-        best = q;
-      }
-    }
-    if (best) {
-      const t = best.live
-        ? 'here now'
-        : best.w &&
-best.w.at
-          ? (best.w.vid ===
-CR.vid
-  ? 'you, '
-  : '') +
-whenShort(
-  new Date(
-    best.w.at
-  ).getTime()
-).toLowerCase() +
-', ' +
-hm(
-  new Date(
-    best.w.at
-  )
-)
-          : '';
-      if (t)
-        btext(
-          ctx,
-          t,
-          clamp(
-best.bx + 10,
-2,
-S.Wb -
-  t.length *
-    CB -
-  2
-          ),
-          best.by + 4,
-          C.hot
+      for (const q of c.pix)
+        ctx.fillRect(
+          x + q[0],
+          y + q[1],
+          1,
+          1
         );
     }
   }
@@ -1958,4 +2049,187 @@ S.Wb -
     drawLinkOn(ctx);
   back();
 }
+/* ---------- afterwards:
+  the others' visits, to
+  choose from. Pick one and
+  you watch where it looked,
+  from its start ----------
+  */
+const whenOf = w =>
+  w.sess === 'now'
+    ? 'you, just now'
+    : (w.vid === CR.vid
+        ? 'you, '
+        : '') +
+      whenShort(
+        new Date(
+          w.at
+        ).getTime()
+      ).toLowerCase() +
+      ' ' +
+      hm(new Date(w.at));
+function listRows() {
+  if (!W.list) return [];
+  const out = W.list.map(
+    w => ({
+      w,
+      t: whenOf(w)
+    })
+  );
+  if (W.follow)
+    out.push({
+      stop: true,
+      t: 'stop'
+    });
+  return out;
+}
+const listY0 = () => 5;
+function listAt(nx, ny) {
+  if (!W.list) return null;
+  const rows = listRows(),
+    x = nx * S.W,
+    y = ny * S.H;
+  for (
+    let i = 0;
+    i < rows.length;
+    i++
+  ) {
+    const ry = rowY(
+      listY0() + 1 + i
+    );
+    if (
+      y >
+        ry - S.lh * 0.15 &&
+      y < ry + S.lh &&
+      x > S.mx - S.cw &&
+      x <
+        S.mx +
+          (rows[i].t
+.length +
+1) *
+S.cw
+    )
+      return rows[i];
+  }
+  return null;
+}
+CR.hover.push(
+  (x, y) => !!listAt(x, y)
+);
+function drawList() {
+  if (!W.list) return;
+  const rows = listRows(),
+    y0 = listY0();
+  text(
+    W.follow
+      ? 'watching'
+      : 'watch',
+    S.mx,
+    rowY(y0) + BASE * S.s,
+    { col: C.mid }
+  );
+  rows.forEach((r, i) => {
+    const y =
+        rowY(y0 + 1 + i) +
+        BASE * S.s,
+      on =
+        r.w &&
+        r.w === W.follow,
+      hot =
+        !coarse &&
+        CR.me &&
+        listAt(
+          CR.me.x,
+          CR.me.y
+        ) === r,
+      col = on
+        ? C.hot
+        : hot
+          ? C.hot
+          : r.stop
+? C.mid
+: C.ink;
+    ctx.fillStyle = C.bg;
+    for (
+      let k = 0;
+      k < r.t.length;
+      k++
+    )
+      if (r.t[k] !== ' ')
+        for (const [
+          dx,
+          dy
+        ] of HALO)
+          ctx.fillText(
+r.t[k],
+snap(
+  S.mx +
+    k * S.cw +
+    dx * S.s
+),
+snap(
+  y + dy * S.s
+)
+          );
+    text(
+      r.t +
+        (on
+          ? '  ' +
+Math.floor(
+  Math.min(
+    now() -
+      r.w.fT0,
+    r.w.end
+  ) / 60000
+) +
+':' +
+p2(
+  Math.floor(
+    Math.min(
+      now() -
+        r.w.fT0,
+      r.w.end
+    ) / 1000
+  ) % 60
+)
+          : ''),
+      S.mx,
+      y,
+      { col }
+    );
+    ctx.fillStyle = col;
+    ctx.fillRect(
+      snap(S.mx),
+      snap(y + S.s * 2),
+      snap(
+        r.t.length * S.cw
+      ),
+      S.s
+    );
+  });
+}
+cv.addEventListener(
+  'click',
+  e => {
+    const r = listAt(
+      e.clientX /
+        innerWidth,
+      e.clientY /
+        innerHeight
+    );
+    if (!r) return;
+    if (r.stop) {
+      W.follow = null;
+      bus.emit('unfollow');
+      return;
+    }
+    r.w.fT0 = now();
+    W.follow = r.w;
+    const p = r.w.path[0];
+    W.cam.x = p[1];
+    W.cam.y = p[2];
+    tear(0.4, 260);
+    bus.emit('follow', r.w);
+  }
+);
 window.__crowd = CR;

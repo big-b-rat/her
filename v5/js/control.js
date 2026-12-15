@@ -18,5 +18,10 @@ function lockHand() { try { const p = cv.requestPointerLock(); if (p && p.catch)
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { lockT = now(); CR.held = true; curEl.classList.add('held'); const c = { x: CR.me ? CR.me.x : .5, y: CR.me ? CR.me.y : .5 };
     const step = () => { if (!document.pointerLockElement) return; const k = (now() - lockT) / 1000, r = Math.min(1, k / 1.5); CR.me = { x: c.x + Math.sin(k * 1.1) * .08 * r, y: c.y + (1 - Math.cos(k * 1.1)) * .07 * r }; moveCur(); requestAnimationFrame(step); }; step(); bus.emit('locked'); }
   else { giveEye(); bus.emit('unlocked', now() - lockT); } });
+/* she takes the whole screen */
+const canFull = () => !!(document.documentElement.requestFullscreen);
+function goFull() { try { const p = document.documentElement.requestFullscreen({ navigationUI: 'hide' }); return p && p.then ? p.then(() => true, () => false) : Promise.resolve(true); } catch (e) { return Promise.resolve(false); } }
+let fullAt = -1e9;
+document.addEventListener('fullscreenchange', () => { fullAt = now(); bus.emit(document.fullscreenElement ? 'fullIn' : 'fullOut'); });
 /* every pixel of this window */
 const pxMine = () => Math.round(innerWidth * innerHeight * devicePixelRatio * devicePixelRatio);
