@@ -8,7 +8,12 @@ function pickVoice() { if (!synth) return; const vs = safe(() => synth.getVoices
   let v = null; for (const n of want) { v = vs.find(x => x.name.indexOf(n) === 0); if (v) break; } if (!v) v = vs.find(x => /^en/i.test(x.lang)) || vs[0] || null; V.voice = v; }
 if (synth) { pickVoice(); try { synth.addEventListener('voiceschanged', pickVoice); } catch (e) {} }
 /* iPhones only let a page speak after a tap; call this inside one */
-function unlockVoice() { if (!synth || V.unlocked) return; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); V.unlocked = true; } catch (e) {} pickVoice(); }
+/* iPhones only let a page speak from inside the end of a tap, and only count a real utterance.
+   So the tap speaks one, almost silently; she counts as unlocked only once it has actually started. If it never starts, the next tap tries again */
+function unlockVoice() { if (!synth || V.unlocked || V.trying) return; pickVoice();
+  try { synth.cancel(); const u = new SpeechSynthesisUtterance('mm'); if (V.voice) { u.voice = V.voice; u.lang = V.voice.lang; } u.volume = .01; u.rate = 1.4;
+    V.trying = true; u.onstart = () => { V.unlocked = true; }; u.onend = u.onerror = () => { V.trying = false; };
+    setTimeout(() => { V.trying = false; }, 1500); synth.speak(u); if (synth.paused) synth.resume(); } catch (e) { V.trying = false; } }
 
 const PAUSE = 1000;
 const beatsOf = x => (Array.isArray(x) ? x : [x]).filter(Boolean).map(b => typeof b === 'string' ? { t: b } : b);

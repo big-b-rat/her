@@ -119,6 +119,8 @@ function drawLineAt(L, ox, oy, past) {
   let r = L.row;
   for (const b of L.beats) { if (!b.shown) continue;
     for (const row of b.chars) { const y = rowY(r) + BASE * S.s + oy; if (y < -S.lh || y > S.H + S.lh) { r++; continue; } let x = S.mx + ox;
+      /* her words sit on the dark: hands pass behind them, never through */
+      const shown = row.filter(ch => ch.at >= 0).length; if (shown && !past) { ctx.fillStyle = C.bg; ctx.fillRect(snap(x - S.cw * .5), snap(rowY(r) + oy), snap(row.length * S.cw + S.cw), snap(S.lh)); }
       for (const ch of row) { if (ch.c !== ' ' && ch.at >= 0) {
           if (past) { ctx.fillStyle = C.dim; glyph(ch.c, x, y); }
           else if (S.t < ch.at) { ctx.fillStyle = C.mid; glyph(GLY[(Math.random() * GLY.length) | 0], x, y); }
