@@ -1,14 +1,18 @@
-/* the dark, and the hands
-  in it.
-   Your hand carries a
+/* the dark, and the eyes in
+  it.
+   Your cursor is where
+     you're looking: your
+     eye. It carries a
      light. In the light you
-     find what other hands
-     left: their trails, and
-     their ghosts, still
+     find where other eyes
+     went:
+   every place a cursor
+     rested, still there,
+     and their ghosts, still
      moving.
-   Your own trail is laid
-     behind you. It stays
-     for whoever comes next.
+   Yours are left behind you
+     too. They stay for
+     whoever comes next.
    What is kept: a random id
      per browser, and each
      visit's movement as
@@ -34,10 +38,11 @@ const rhex = n =>
   ).join('');
 const CR = {
   me: coarse
-    ? { x: 0.5, y: 0.44 }
+    ? { x: 0.5, y: 0.42 }
     : null,
   real: null,
   inside: true,
+  down: false,
   touch: coarse,
   path: [],
   walks: [],
@@ -83,7 +88,11 @@ const CR = {
   shine: 0,
   hideOthers: false,
   hideCur: false,
-  replay: null
+  replay: null,
+  stamp: {
+    d: 0,
+    last: null
+  }
 };
 const W = {
   on: false,
@@ -92,11 +101,13 @@ const W = {
   vel: { x: 0, y: 0 },
   glide: null,
   R: 0,
-  Rt: 1,
+  Rt: 1.15,
+  ring: null,
   out: false,
   freeze: false,
-  bx: 70,
-  by: 45
+  roam: false,
+  bx: 120,
+  by: 70
 };
 const tNow = () =>
   Math.round(now() - B.t0);
@@ -107,7 +118,7 @@ const moving = ms =>
   character cells, so a
   phone and a computer share
   one map */
-const handWorld = () => ({
+const eyeWorld = () => ({
   x:
     W.cam.x +
     ((CR.me.x - 0.5) *
@@ -131,10 +142,11 @@ const toBuf = (wx, wy) => [
 ];
 
 /* ---------- your cursor:
-  hers to draw, but it has
-  to feel like yours. It
-  moves the instant your
-  hand does ---------- */
+  hers to draw, but it moves
+  the instant you do. It
+  goes through the same tube
+  as everything else
+  ---------- */
 const curEl =
   document.getElementById(
     'cur'
@@ -229,20 +241,35 @@ function setCur(kind) {
     (kind === 'hand'
       ? -3 * u
       : 0) + 'px';
+  curEl.style.webkitMaskSize
+    =
+    curEl.style.maskSize =
+      '100% ' + S.s + 'px';
 }
 function moveCur() {
   if (coarse || !CR.me)
     return;
+  const y =
+    CR.me.y * innerHeight;
   curEl.style.transform =
     'translate3d(' +
     CR.me.x * innerWidth +
     'px,' +
-    CR.me.y * innerHeight +
+    y +
     'px,0)';
   curEl.style.opacity =
     CR.inside && !CR.hideCur
       ? 1
       : 0;
+  curEl.style.webkitMaskPosi
+    tion =
+    curEl.style.maskPosition
+      =
+      '0 ' +
+      -(y % S.s) +
+      'px'; /* the scanlines
+        stay where the
+        screen's are */
   setCur(
     CR.hover.some(f =>
       safe(
@@ -263,7 +290,7 @@ document.addEventListener(
   () => {
     CR.inside = false;
     moveCur();
-    bus.emit('handLeft');
+    bus.emit('eyeLeft');
   }
 );
 document.addEventListener(
@@ -278,10 +305,9 @@ bus.on('resize', () => {
   moveCur();
 });
 
-/* ---------- your hand
+/* ---------- where you look
   ---------- */
-let lastRec = null,
-  drag = null;
+let lastRec = null;
 function rec(flag) {
   if (
     !CR.me ||
@@ -293,7 +319,7 @@ function rec(flag) {
     return;
   const tt = tNow(),
     p = W.on
-      ? handWorld()
+      ? eyeWorld()
       : {
           x:
 ((CR.me.x -
@@ -330,19 +356,30 @@ S.lh
     );
   else if (flag)
     pt.push(flag);
-  if (
-    W.on &&
-    W.layer === 'trails' &&
-    lastRec
-  )
-    plot(
-      lastRec,
+  if (W.on)
+    stampPt(
       pt,
-      C.ink
+      C.mid,
+      coarse,
+      CR.stamp
     );
   CR.path.push(pt);
   lastRec = pt;
 }
+/* a finger covers what it
+  points at, so on a phone
+  you look a little above it
+  */
+const fromTouch = e => ({
+  x: e.clientX / innerWidth,
+  y: clamp(
+    e.clientY /
+      innerHeight -
+      0.1,
+    0.02,
+    0.98
+  )
+});
 cv.addEventListener(
   'pointerdown',
   e => {
@@ -365,11 +402,20 @@ cv.addEventListener(
           y: CR.real.y
         };
       moveCur();
-    } else
-      drag = {
-        x: e.clientX,
-        y: e.clientY
-      };
+    } else {
+      CR.down = true;
+      CR.real =
+        fromTouch(e);
+      if (
+        !CR.held &&
+        W.on &&
+        !W.freeze
+      )
+        CR.me = {
+          x: CR.real.x,
+          y: CR.real.y
+        };
+    }
     CR.lastMove = now();
     rec(1);
   }
@@ -381,34 +427,18 @@ addEventListener(
       e.pointerType ===
       'touch'
     ) {
-      /* a phone: your
-        finger drags the
-        dark under the light
-        */
-      if (!drag) return;
-      const dx =
-          e.clientX -
-          drag.x,
-        dy =
-          e.clientY -
-          drag.y;
-      drag.x = e.clientX;
-      drag.y = e.clientY;
+      if (!CR.down) return;
+      CR.real =
+        fromTouch(e);
       if (
+        !CR.held &&
         W.on &&
-        !W.freeze &&
-        !W.out
-      ) {
-        W.cam.x -=
-          dx / S.cw;
-        W.cam.y -=
-          dy / S.lh;
-        W.vel.x =
-          -dx / S.cw;
-        W.vel.y =
-          -dy / S.lh;
-        clampCam();
-      }
+        !W.freeze
+      )
+        CR.me = {
+          x: CR.real.x,
+          y: CR.real.y
+        };
     } else {
       CR.touch = false;
       CR.inside = true;
@@ -442,13 +472,13 @@ addEventListener(
       e.pointerType ===
       'touch'
     )
-      drag = null;
+      CR.down = false;
   }
 );
 addEventListener(
   'pointercancel',
   () => {
-    drag = null;
+    CR.down = false;
   }
 );
 addEventListener(
@@ -467,12 +497,12 @@ addEventListener(
   unlockVoice
 );
 
-/* she takes your hand for a
-  moment: it goes where she
-  wants, then it's yours
-  again */
-function takeHand(ms, to) {
-  if (coarse || !CR.me)
+/* she takes your eye: it
+  goes where she wants it,
+  however you move. Then
+  it's yours again */
+function takeEye(ms, to) {
+  if (!CR.me)
     return Promise.resolve(
       false
     );
@@ -482,6 +512,10 @@ function takeHand(ms, to) {
     },
     t0 = now();
   CR.held = true;
+  curEl.classList.add(
+    'held'
+  );
+  tear(0.3, 300);
   return new Promise(
     res => {
       const step = () => {
@@ -525,9 +559,12 @@ step
     }
   );
 }
-function giveHand() {
+function giveEye() {
   CR.held = false;
-  if (CR.real) {
+  curEl.classList.remove(
+    'held'
+  );
+  if (CR.real && !coarse) {
     CR.me = {
       x: CR.real.x,
       y: CR.real.y
@@ -537,7 +574,7 @@ function giveHand() {
 }
 
 /* ---------- the view
-  follows your hand, a
+  follows where you look, a
   little late ---------- */
 function bounds() {
   return W.layer ===
@@ -551,10 +588,10 @@ function bounds() {
         y1: CODE.per + 4
       }
     : {
-        x0: -W.bx + 14,
-        x1: W.bx - 14,
-        y0: -W.by + 7,
-        y1: W.by - 7
+        x0: -W.bx + 16,
+        x1: W.bx - 16,
+        y0: -W.by + 8,
+        y1: W.by - 8
       };
 }
 function clampCam() {
@@ -589,27 +626,24 @@ function stepCam() {
       W.glide = null;
     return;
   }
-  if (coarse) {
-    if (!drag) {
-      W.cam.x += W.vel.x;
-      W.cam.y += W.vel.y;
-      W.vel.x *= 0.92;
-      W.vel.y *= 0.92;
-    }
-    clampCam();
-    return;
-  }
   let tx = 0,
     ty = 0;
+  const active = coarse
+    ? CR.down
+    : CR.inside;
   if (
     CR.me &&
-    CR.inside &&
+    active &&
     !W.freeze &&
     !W.out
   ) {
     const dx =
         CR.me.x - 0.5,
-      dy = CR.me.y - 0.5,
+      dy =
+        CR.me.y -
+        (coarse
+          ? 0.42
+          : 0.5),
       m = Math.hypot(
         dx,
         dy
@@ -617,17 +651,13 @@ function stepCam() {
       dead = 0.07;
     if (m > dead) {
       const k =
-        (m - dead) / m;
+          (m - dead) / m,
+        g = coarse
+          ? 0.05
+          : 0.034;
       tx =
-        dx *
-        k *
-        S.cols *
-        0.034;
-      ty =
-        dy *
-        k *
-        S.N *
-        0.034;
+        dx * k * S.cols * g;
+      ty = dy * k * S.N * g;
     }
   }
   W.vel.x +=
@@ -639,10 +669,11 @@ function stepCam() {
   clampCam();
 }
 
-/* ---------- the trails:
-  everything hands have left
-  here, kept on one dark
-  sheet ---------- */
+/* ---------- what eyes
+  leave: not a line. The
+  cursor itself, again and
+  again, wherever it went
+  ---------- */
 const TR =
     document.createElement(
       'canvas'
@@ -651,39 +682,107 @@ const TR =
 TR.width = W.bx * 2 * CB;
 TR.height = W.by * 2 * LB;
 const trPx = p => [
-  (p[1] + W.bx) * CB,
-  (p[2] + W.by) * LB
-];
-function plot(a, b, col) {
-  const [ax, ay] = trPx(a),
-    [bx, by] = trPx(b),
-    d = Math.hypot(
-      bx - ax,
-      by - ay
-    );
-  if (d > 90) return;
-  trx.fillStyle = col;
-  const n = Math.max(
-    1,
-    Math.round(d / 2)
-  );
+    (p[1] + W.bx) * CB,
+    (p[2] + W.by) * LB
+  ],
+  STEP = 13;
+const GRING = (() => {
+  const out = [],
+    R = 5;
   for (
-    let i = 0;
-    i <= n;
-    i++
+    let y = -R;
+    y <= R;
+    y++
   )
-    trx.fillRect(
-      Math.round(
-        lerp(ax, bx, i / n)
-      ),
-      Math.round(
-        lerp(ay, by, i / n)
-      ),
-      1,
-      1
-    );
+    for (
+      let x = -R;
+      x <= R;
+      x++
+    ) {
+      const d = Math.hypot(
+        x,
+        y
+      );
+      if (
+        Math.abs(d - R) <
+          0.55 ||
+        d < 0.8
+      )
+        out.push([x, y]);
+    }
+  return out;
+})();
+/* a ghost: the outline of a
+  cursor, nothing inside. On
+  a phone, the ring a touch
+  leaves */
+function drawGhost(
+  g,
+  x,
+  y,
+  touch,
+  col
+) {
+  g.fillStyle = col;
+  if (touch) {
+    for (const [
+      i,
+      j
+    ] of GRING)
+      g.fillRect(
+        x + i,
+        y + j,
+        1,
+        1
+      );
+    return;
+  }
+  PTR.forEach((row, r) => {
+    for (
+      let i = 0;
+      i < row.length;
+      i++
+    )
+      if (row[i] === 'X')
+        g.fillRect(
+          x + i,
+          y + r,
+          1,
+          1
+        );
+  });
 }
-/* a recorded walk. Older
+function stampPt(
+  p,
+  col,
+  touch,
+  st
+) {
+  const [x, y] = trPx(p);
+  if (st.last) {
+    const d = Math.hypot(
+      x - st.last[0],
+      y - st.last[1]
+    );
+    if (d > 140)
+      st.d = STEP;
+    else st.d += d;
+  } else st.d = STEP;
+  st.last = [x, y];
+  if (st.d >= STEP) {
+    st.d = 0;
+    drawGhost(
+      trx,
+      Math.round(x),
+      Math.round(y),
+      touch,
+      col
+    );
+    return true;
+  }
+  return false;
+}
+/* a recorded visit. Older
   ones were kept as
   positions on a screen;
   they're laid out across
@@ -709,17 +808,19 @@ w.sess || w.vid
       ox =
         ((h & 255) / 255 -
           0.5) *
-        (w.touch ? 34 : 84),
+        (w.touch
+          ? 60
+          : 130),
       oy =
         (((h >> 8) & 255) /
           255 -
           0.5) *
-        50,
+        70,
       cols = w.touch
-        ? 20
+        ? 26
         : 51,
       rows = w.touch
-        ? 17
+        ? 20
         : 13;
     w.path = w.path.map(
       p => [
@@ -744,15 +845,19 @@ rows +
   w.off =
     Math.random() * w.end;
   w.born = now();
-  for (
-    let i = 1;
-    i < w.path.length;
-    i++
-  )
-    plot(
-      w.path[i - 1],
-      w.path[i],
-      C.mid
+  return w;
+}
+function stampWalk(w) {
+  const st = {
+    d: 0,
+    last: null
+  };
+  for (const p of w.path)
+    stampPt(
+      p,
+      C.dim,
+      w.touch,
+      st
     );
   return w;
 }
@@ -773,9 +878,9 @@ function idxAt(path, tt) {
   return lo;
 }
 /* where each ghost is now:
-  every recorded hand goes
-  on moving, the way it
-  moved */
+  every recorded eye goes on
+  moving, the way it moved
+  */
 function ghostsNow() {
   const out = [];
   for (const w of CR.walks)
@@ -798,7 +903,8 @@ Math.min(
     out.push({
       x: p[1],
       y: p[2],
-      touch: w.touch
+      touch: w.touch,
+      w
     });
   }
   for (const [
@@ -902,11 +1008,11 @@ ascending: false
       const seen =
         new Set(); /* one
           ghost per person,
-          and only hands
-          like yours:
-          pointers on a
-          computer, fingers
-          on a phone */
+          and only eyes like
+          yours: pointers on
+          a computer,
+          fingers on a phone
+          */
       CR.walks = (
         w.data || []
       )
@@ -932,7 +1038,8 @@ seen.add(r.vid)
 x.touch ===
 coarse
         )
-        .slice(0, 24);
+        .slice(0, 24)
+        .map(stampWalk);
     } else
       console.warn(
         w.error.message
@@ -1024,11 +1131,12 @@ function sendLive() {
     !CR.ch ||
     !CR.me ||
     !W.on ||
+    W.layer !== 'trails' ||
     now() - lastSend < 130
   )
     return;
   lastSend = now();
-  const p = handWorld();
+  const p = eyeWorld();
   try {
     CR.ch.send({
       type: 'broadcast',
@@ -1042,9 +1150,10 @@ function sendLive() {
     });
   } catch (e) {}
 }
-/* your walk is kept, for
-  whoever comes next. What
-  is sent stays small */
+/* where you looked is kept,
+  for whoever comes next.
+  What is sent stays small
+  */
 function slim(path, max) {
   if (path.length <= max)
     return path;
@@ -1140,6 +1249,60 @@ crowdStart().finally(() => {
   CR.done = true;
 });
 
+/* ---------- writing on the
+  dark, with no box behind
+  it: each letter keeps a
+  thin edge of black
+  ---------- */
+const HALO2 = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1]
+];
+function btext(
+  g,
+  str,
+  x,
+  y,
+  col
+) {
+  g.font = fontPx(FB);
+  g.textBaseline =
+    'alphabetic';
+  g.fillStyle = C.bg;
+  for (
+    let k = 0;
+    k < str.length;
+    k++
+  )
+    if (str[k] !== ' ')
+      for (const [
+        dx,
+        dy
+      ] of HALO2)
+        g.fillText(
+          str[k],
+          x + k * CB + dx,
+          y + dy
+        );
+  g.fillStyle = col;
+  for (
+    let k = 0;
+    k < str.length;
+    k++
+  )
+    if (str[k] !== ' ')
+      g.fillText(
+        str[k],
+        x + k * CB,
+        y
+      );
+}
 /* ---------- the links: the
   only things on the page
   that are plainly there
@@ -1219,17 +1382,6 @@ Math.floor(
 ) % 2)
         ? C.hot
         : C.ink;
-  g.fillStyle = C.bg;
-  g.fillRect(
-    x - 4,
-    y - 1,
-    w + 8,
-    h + 2
-  );
-  g.fillStyle = col;
-  g.font = fontPx(FB);
-  g.textBaseline =
-    'alphabetic';
   rows.forEach((r, i) => {
     const rx =
         x +
@@ -1238,17 +1390,21 @@ Math.floor(
           1),
       ry =
         y + i * LB + BASE;
-    for (
-      let k = 0;
-      k < r.length;
-      k++
-    )
-      if (r[k] !== ' ')
-        g.fillText(
-          r[k],
-          rx + k * CB,
-          ry
-        );
+    g.fillStyle = C.bg;
+    g.fillRect(
+      rx - 1,
+      ry + 1,
+      r.length * CB + 2,
+      3
+    );
+    btext(
+      g,
+      r,
+      rx,
+      ry,
+      col
+    );
+    g.fillStyle = col;
     g.fillRect(
       rx,
       ry + 2,
@@ -1403,77 +1559,23 @@ BAY[
 }
 /* your light gets smaller
   as she learns you. Each
-  time, you can see it go */
-function setLight(r, dip) {
+  time, you watch it close:
+  a bright ring, drawing in
+  */
+function setLight(r, show) {
+  if (show && r < W.Rt) {
+    W.ring = {
+      from: W.R,
+      to: r,
+      t0: now()
+    };
+    tear(0.2, 180);
+  }
   W.Rt = r;
-  if (dip) {
-    W.R *= 0.8;
-    tear(0.18, 160);
-  }
 }
-const GRING = (() => {
-  const out = [],
-    R = 5;
-  for (
-    let y = -R;
-    y <= R;
-    y++
-  )
-    for (
-      let x = -R;
-      x <= R;
-      x++
-    ) {
-      const d = Math.hypot(
-        x,
-        y
-      );
-      if (
-        Math.abs(d - R) <
-        0.55
-      )
-        out.push([x, y]);
-    }
-  return out;
-})();
-/* a ghost: the outline of a
-  hand, nothing inside */
-function drawGhost(
-  g,
-  x,
-  y,
-  touch,
-  col
-) {
-  g.fillStyle = col;
-  if (touch) {
-    for (const [
-      i,
-      j
-    ] of GRING)
-      g.fillRect(
-        x + i,
-        y + j,
-        1,
-        1
-      );
-    return;
-  }
-  PTR.forEach((row, r) => {
-    for (
-      let i = 0;
-      i < row.length;
-      i++
-    )
-      if (row[i] === 'X')
-        g.fillRect(
-          x + i,
-          y + r,
-          1,
-          1
-        );
-  });
-}
+const lightBase = () =>
+  Math.min(S.Wb, S.Hb) *
+  (coarse ? 0.5 : 0.47);
 
 /* ---------- drawing the
   world ---------- */
@@ -1507,27 +1609,31 @@ function drawWorld() {
   }
   stepCam();
   W.R +=
-    (W.Rt - W.R) * 0.07;
+    (W.Rt - W.R) * 0.035;
   const gs =
       CR.hideOthers || W.out
         ? []
         : ghostsNow(),
     Ls = [],
-    base =
-      Math.min(S.Wb, S.Hb) *
-      (coarse ? 0.5 : 0.47),
+    base = lightBase(),
     fl =
       1 +
       Math.sin(S.t / 130) *
         0.012;
+  const ex = CR.me
+      ? CR.me.x * S.Wb
+      : 0,
+    ey = CR.me
+      ? CR.me.y * S.Hb
+      : 0;
   if (
     !W.out &&
     CR.me &&
     W.R > 0.02
   )
     Ls.push({
-      x: CR.me.x * S.Wb,
-      y: CR.me.y * S.Hb,
+      x: ex,
+      y: ey,
       R: base * W.R * fl,
       k: 1,
       g: 0.2
@@ -1550,10 +1656,13 @@ function drawWorld() {
       x,
       y,
       R: Math.max(
-        16,
+        15,
         base *
-          0.3 *
-          Math.max(0.6, W.R)
+          0.26 *
+          Math.max(
+0.6,
+Math.min(1, W.R)
+          )
       ),
       k: 0.8,
       g: 0.14
@@ -1617,35 +1726,8 @@ function drawWorld() {
         q.bx,
         q.by,
         q.touch,
-        C.mid
+        C.ink
       );
-  if (
-    coarse &&
-    CR.me &&
-    !W.out
-  ) {
-    lcx.fillStyle = C.ink;
-    const x = Math.round(
-        CR.me.x * S.Wb
-      ),
-      y = Math.round(
-        CR.me.y * S.Hb
-      );
-    lcx.fillRect(
-      x - 2,
-      y,
-      5,
-      1
-    );
-    lcx.fillRect(
-      x,
-      y - 2,
-      1,
-      5
-    );
-  } /* a phone has no
-    cursor: a small cross
-    where your light is */
   /* seen only where a light
     falls */
   lcx.globalCompositeOperati
@@ -1657,71 +1739,195 @@ function drawWorld() {
     'source-over';
   ctx.drawImage(GL, 0, 0);
   ctx.drawImage(LC, 0, 0);
-  /* "your hand stays here":
-    for a moment, all of
-    your trail shows */
+  /* a phone has no cursor,
+    so your eye is drawn: a
+    ring, and what it's
+    fixed on */
   if (
-    CR.shine > now() &&
-    W.layer === 'trails'
-  ) {
-    ctx.fillStyle =
-      Math.floor(
-        S.t / 120
-      ) % 2
+    coarse &&
+    CR.me &&
+    !W.out
+  )
+    drawGhost(
+      ctx,
+      Math.round(ex),
+      Math.round(ey),
+      true,
+      CR.held
         ? C.hot
-        : C.ink;
-    let prev = null;
-    for (const p of CR.path)
-      {
-      const [x, y] = toBuf(
-        p[1],
-        p[2]
-      );
-      if (
-        prev &&
-        x > -5 &&
-        y > -5 &&
-        x < S.Wb + 5 &&
-        y < S.Hb + 5 &&
-        Math.hypot(
-          x - prev[0],
-          y - prev[1]
-        ) < 60
-      ) {
-        const n = Math.max(
-          1,
+        : C.ink
+    );
+  /* the light closing */
+  if (W.ring) {
+    const k =
+      (now() - W.ring.t0) /
+      900;
+    if (k >= 1)
+      W.ring = null;
+    else {
+      const r =
+          base *
+          lerp(
+W.ring.from,
+W.ring.to,
+k * k
+          ),
+        n = Math.max(
+          24,
           Math.round(
-Math.hypot(
-  x - prev[0],
-  y - prev[1]
-) / 2
+r * 1.6
           )
         );
-        for (
-          let i = 0;
-          i <= n;
-          i++
+      ctx.fillStyle =
+        k < 0.5
+          ? C.hot
+          : C.ink;
+      for (
+        let a = 0;
+        a < n;
+        a++
+      )
+        if (
+          (a +
+Math.floor(
+  S.t / 60
+)) %
+          2
         )
           ctx.fillRect(
 Math.round(
-  lerp(
-    prev[0],
-    x,
-    i / n
-  )
+  ex +
+    Math.cos(
+      (a / n) *
+        6.2832
+    ) *
+      r
 ),
 Math.round(
-  lerp(
-    prev[1],
-    y,
-    i / n
-  )
+  ey +
+    Math.sin(
+      (a / n) *
+        6.2832
+    ) *
+      r
 ),
 1,
 1
           );
+    }
+  }
+  /* "your eye stays here":
+    for a moment, everywhere
+    you looked shows */
+  if (
+    CR.shine > now() &&
+    W.layer === 'trails'
+  ) {
+    const st = {
+        d: 0,
+        last: null
+      },
+      col =
+        Math.floor(
+          S.t / 140
+        ) % 2
+          ? C.hot
+          : C.ink;
+    for (const p of CR.path)
+      {
+      const [tx, ty] =
+        trPx(p);
+      let hit = false;
+      if (st.last) {
+        const d =
+          Math.hypot(
+tx - st.last[0],
+ty - st.last[1]
+          );
+        if (d > 140)
+          st.d = STEP;
+        else st.d += d;
+      } else st.d = STEP;
+      st.last = [tx, ty];
+      if (st.d >= STEP) {
+        st.d = 0;
+        hit = true;
       }
-      prev = [x, y];
+      if (hit) {
+        const [x, y] =
+          toBuf(p[1], p[2]);
+        if (
+          x > -12 &&
+          y > -12 &&
+          x < S.Wb + 12 &&
+          y < S.Hb + 12
+        )
+          drawGhost(
+ctx,
+x,
+y,
+coarse,
+col
+          );
+      }
+    }
+  }
+  /* afterwards, you can ask
+    a ghost when it was here
+    */
+  if (W.roam && CR.me) {
+    let best = null,
+      bd = 16;
+    for (const q of gs) {
+      if (
+        q.bx === undefined
+      )
+        continue;
+      const d = Math.hypot(
+        q.bx + 3 - ex,
+        q.by + 5 - ey
+      );
+      if (d < bd) {
+        bd = d;
+        best = q;
+      }
+    }
+    if (best) {
+      const t = best.live
+        ? 'here now'
+        : best.w &&
+best.w.at
+          ? (best.w.vid ===
+CR.vid
+  ? 'you, '
+  : '') +
+whenShort(
+  new Date(
+    best.w.at
+  ).getTime()
+).toLowerCase() +
+', ' +
+hm(
+  new Date(
+    best.w.at
+  )
+)
+          : '';
+      if (t)
+        btext(
+          ctx,
+          t,
+          clamp(
+best.bx + 10,
+2,
+S.Wb -
+  t.length *
+    CB -
+  2
+          ),
+          best.by + 4,
+          C.hot
+        );
     }
   }
   /* a touch that isn't

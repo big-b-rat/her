@@ -43,6 +43,7 @@ function speakBeat(L, i, b) {
 async function runQueue() {
   if (V.busy) return; V.busy = true;
   while (V.q.length) {
+    if (V.asleep) await waitAwake();                        /* between lines, she waits for you */
     const job = V.q.shift();
     /* when she is about to tell you something she knows, her file fills the screen first */
     if (job.o.know) { clearLines(); const big = job.o.know === 2; flood(big ? 2800 : 1600); await wait(big ? 1300 : 520); if (big) flash(90); }
@@ -52,7 +53,7 @@ async function runQueue() {
     for (let i = 0; i < job.beats.length; i++) {
       if (V.asleep) await waitAwake();
       await speakBeat(L, i, job.beats[i]);
-      if (V.asleep) { await waitAwake(); i--; continue; }        /* cut off by you leaving: say it again */
+      if (V.asleep && V.cut) { await waitAwake(); i--; continue; }        /* cut off (a phone, or the page closing): say it again */
       if (i < job.beats.length - 1) await wait(job.o.pause || PAUSE);
     }
     V.lastEnd = now(); pinLine(L); bus.emit('said', job.beats.map(b => b.t)); job.res(L);
@@ -67,11 +68,14 @@ function sayNow(x, o) { const beats = beatsOf(x); if (!beats.length) return Prom
 function hush() { V.q.length = 0; if (synth) try { synth.cancel(); } catch (e) {} }
 
 /* she stops when she can't be seen */
-function sleepV() { if (V.asleep) return; V.asleep = true; if (synth) { try { synth.cancel(); } catch (e) {} } }
+/* on a computer, leaving the tab doesn't cut her off: she finishes the line. A phone silences her itself */
+function sleepV(soft) { if (V.asleep) return; V.asleep = true; V.cut = !(soft === true && !coarse); if (V.cut && synth) { try { synth.cancel(); } catch (e) {} } }
 function wakeV() { V.asleep = false; }
-document.addEventListener('visibilitychange', () => { document.hidden ? sleepV() : wakeV(); });
+document.addEventListener('visibilitychange', () => { document.hidden ? sleepV(true) : wakeV(); });
 addEventListener('pagehide', sleepV); addEventListener('beforeunload', sleepV);
 setInterval(() => { if (!screenAlive() && !document.hidden) sleepV(); else if (!document.hidden && V.asleep && screenAlive()) wakeV(); }, 400);
 
-/* from a tab you can't see: one line, straight to the speaker. Only on a computer, only once she has a voice */
-function sayAway(t) { if (!synth || !V.unlocked || coarse) return; try { synth.cancel(); const u = new SpeechSynthesisUtterance(t); if (V.voice) { u.voice = V.voice; u.lang = V.voice.lang; } u.rate = .8; u.pitch = .9; synth.speak(u); } catch (e) {} }
+/* from a tab you can't see: slowly, one sentence at a time, after whatever she was already saying. Only on a computer */
+function sayAway(beats) { if (!synth || !V.unlocked || coarse) return; beats = (Array.isArray(beats) ? beats : [beats]).filter(Boolean); let i = 0;
+  const next = () => { if (i >= beats.length || !document.hidden) return; try { const u = new SpeechSynthesisUtterance(beats[i++]); if (V.voice) { u.voice = V.voice; u.lang = V.voice.lang; } u.rate = .62; u.pitch = .85; u.onend = () => setTimeout(next, 1100); synth.speak(u); } catch (e) {} };
+  next(); }

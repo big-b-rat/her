@@ -311,6 +311,10 @@ async function runQueue() {
   if (V.busy) return;
   V.busy = true;
   while (V.q.length) {
+    if (V.asleep)
+      await waitAwake(); /*
+        between lines, she
+        waits for you */
     const job = V.q.shift();
     /* when she is about to
       tell you something she
@@ -361,12 +365,16 @@ async function runQueue() {
         i,
         job.beats[i]
       );
-      if (V.asleep) {
+      if (
+        V.asleep &&
+        V.cut
+      ) {
         await waitAwake();
         i--;
         continue;
-      } /* cut off by you
-        leaving: say it
+      } /* cut off (a phone,
+        or the page
+        closing): say it
         again */
       if (
         i <
@@ -439,10 +447,18 @@ function hush() {
 
 /* she stops when she can't
   be seen */
-function sleepV() {
+/* on a computer, leaving
+  the tab doesn't cut her
+  off: she finishes the
+  line. A phone silences her
+  itself */
+function sleepV(soft) {
   if (V.asleep) return;
   V.asleep = true;
-  if (synth) {
+  V.cut = !(
+    soft === true && !coarse
+  );
+  if (V.cut && synth) {
     try {
       synth.cancel();
     } catch (e) {}
@@ -455,7 +471,7 @@ document.addEventListener(
   'visibilitychange',
   () => {
     document.hidden
-      ? sleepV()
+      ? sleepV(true)
       : wakeV();
   }
 );
@@ -482,30 +498,49 @@ setInterval(() => {
 }, 400);
 
 /* from a tab you can't see:
-  one line, straight to the
-  speaker. Only on a
-  computer, only once she
-  has a voice */
-function sayAway(t) {
+  slowly, one sentence at a
+  time, after whatever she
+  was already saying. Only
+  on a computer */
+function sayAway(beats) {
   if (
     !synth ||
     !V.unlocked ||
     coarse
   )
     return;
-  try {
-    synth.cancel();
-    const u =
-      new SpeechSynthesisUtt
-        erance(
-        t
-      );
-    if (V.voice) {
-      u.voice = V.voice;
-      u.lang = V.voice.lang;
-    }
-    u.rate = 0.8;
-    u.pitch = 0.9;
-    synth.speak(u);
-  } catch (e) {}
+  beats = (
+    Array.isArray(beats)
+      ? beats
+      : [beats]
+  ).filter(Boolean);
+  let i = 0;
+  const next = () => {
+    if (
+      i >= beats.length ||
+      !document.hidden
+    )
+      return;
+    try {
+      const u =
+        new SpeechSynthesisU
+          tterance(
+          beats[i++]
+        );
+      if (V.voice) {
+        u.voice = V.voice;
+        u.lang =
+          V.voice.lang;
+      }
+      u.rate = 0.62;
+      u.pitch = 0.85;
+      u.onend = () =>
+        setTimeout(
+          next,
+          1100
+        );
+      synth.speak(u);
+    } catch (e) {}
+  };
+  next();
 }

@@ -1,5 +1,5 @@
 /* the camera, if you let her. Everything
-  stays on this device: small frames in
+  stays on this device: small grey frames in
   memory, gone when you close her */
 'use strict';
 const CAM = {
@@ -29,6 +29,12 @@ const camLive = () =>
           t.enabled
       )
   );
+/* she frames you the way you're holding
+  her: upright on a phone, wide on a
+  computer. Cropped from the middle, never
+  squashed */
+const FW = coarse ? 96 : 128,
+  FH = coarse ? 128 : 96;
 const cbuf =
     document.createElement('canvas'),
   cx2 = cbuf.getContext('2d', {
@@ -36,29 +42,39 @@ const cbuf =
   }),
   dimg = document.createElement('canvas'),
   dimx = dimg.getContext('2d');
+cbuf.width = dimg.width = FW;
+cbuf.height = dimg.height = FH;
 const BAYER = [
   0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9,
   15, 7, 13, 5
 ];
-/* she frames you the way you're holding
-  her: upright on a phone, wide on a
-  computer. Cropped from the middle, never
-  squashed */
-const FW = coarse ? 48 : 64,
-  FH = coarse ? 64 : 48;
+const camWant = () => ({
+  video: coarse
+    ? { facingMode: 'user' }
+    : {
+        facingMode: 'user',
+        width: { ideal: 640 },
+        height: { ideal: 480 }
+      },
+  audio: false
+});
+/* if you turn it off yourself, she knows */
+function watchTrack() {
+  try {
+    const tr =
+      CAM.stream.getVideoTracks()[0];
+    tr.addEventListener('ended', () => {
+      if (!CAM.flickering && !CAM.closing)
+        bus.emit('camClosed');
+    });
+  } catch (e) {}
+}
 async function openCam() {
   try {
     CAM.stream =
-      await nav.mediaDevices.getUserMedia({
-        video: coarse
-          ? { facingMode: 'user' }
-          : {
-  facingMode: 'user',
-  width: { ideal: 320 },
-  height: { ideal: 240 }
-},
-        audio: false
-      });
+      await nav.mediaDevices.getUserMedia(
+        camWant()
+      );
   } catch (e) {
     return false;
   }
@@ -68,10 +84,9 @@ async function openCam() {
   try {
     await v.play();
   } catch (e) {}
+  watchTrack();
   const w = FW,
     h = FH;
-  cbuf.width = w;
-  cbuf.height = h;
   CAM.iv = setInterval(() => {
     if (!camLive() || !v.videoWidth) return;
     const vw = v.videoWidth,
@@ -98,34 +113,39 @@ async function openCam() {
       h
     );
     cx2.restore();
-    const im = cx2.getImageData(0, 0, w, h);
-    CAM.frames.push(im);
-    CAM.times.push(
-      Math.round(now() - B.t0)
-    );
-    if (CAM.frames.length > 900) {
-      CAM.frames.shift();
-      CAM.times.shift();
-    }
-    /* how bright the room is, and how much
-      of the picture just changed */
-    const lum = new Float32Array(w * h);
+    /* kept as grey only. How bright the
+      room is, and how much of the picture
+      just changed */
+    const d = cx2.getImageData(
+        0,
+        0,
+        w,
+        h
+      ).data,
+      lum = new Uint8Array(w * h);
     let s = 0,
       df = 0;
     for (let k = 0; k < lum.length; k++) {
       const l =
-        (im.data[k * 4] * 0.3 +
-          im.data[k * 4 + 1] * 0.59 +
-          im.data[k * 4 + 2] * 0.11) /
-        255;
+        d[k * 4] * 0.3 +
+        d[k * 4 + 1] * 0.59 +
+        d[k * 4 + 2] * 0.11;
       lum[k] = l;
       s += l;
       if (CAM.prev)
         df += Math.abs(l - CAM.prev[k]);
     }
-    CAM.lum = s / lum.length;
+    CAM.frames.push(lum);
+    CAM.times.push(
+      Math.round(now() - B.t0)
+    );
+    if (CAM.frames.length > 600) {
+      CAM.frames.shift();
+      CAM.times.shift();
+    }
+    CAM.lum = s / lum.length / 255;
     CAM.motion = CAM.prev
-      ? df / lum.length
+      ? df / lum.length / 255
       : 0;
     CAM.prev = lum;
     if (
@@ -137,13 +157,10 @@ async function openCam() {
     }
   }, 100);
   faceStart();
-  try {
-    mem.camOn = true;
-    save();
-  } catch (e) {}
   return true;
 }
 function closeCam() {
+  CAM.closing = true;
   clearInterval(CAM.iv);
   try {
     CAM.stream
@@ -151,21 +168,17 @@ function closeCam() {
       .forEach(t => t.stop());
   } catch (e) {}
   CAM.stream = null;
-  try {
-    mem.camOn = false;
-    save();
-  } catch (e) {}
 }
 /* she remembers whether you closed her
-  while the light was on */
+  while she was looking */
 addEventListener('pagehide', () => {
   if (camLive()) {
     mem.closedWithLight = Date.now();
     save();
   }
 });
-/* the light: she can make it blink. On most
-  cameras the light goes with the picture */
+/* the light beside the camera: she can make
+  it blink */
 async function flicker(n) {
   if (!camLive()) return;
   CAM.flickering = true;
@@ -197,19 +210,13 @@ async function flicker(n) {
         CAM.stream =
           await nav.mediaDevices.getUserMedi
             a(
-{
-  video: {
-    facingMode: 'user',
-    width: { ideal: 320 },
-    height: { ideal: 240 }
-  },
-  audio: false
-}
+camWant()
           );
         CAM.v.srcObject = CAM.stream;
         try {
           await CAM.v.play();
         } catch (e) {}
+        watchTrack();
       } catch (e) {
         break;
       }
@@ -285,65 +292,76 @@ modelAssetPath:
 }
 const faceKnown = () =>
   !!CAM.fd && now() - CAM.faceAt < 1500;
-/* a frame of you, in her screen's one bit
-  */
-function drawFrame(im, cy, k) {
-  if (!im) return;
-  const w = im.width,
-    h = im.height;
-  if (dimg.width !== w) {
-    dimg.width = w;
-    dimg.height = h;
-  }
+/* a frame of you on her screen: stretched
+  to use every tone it has, then broken into
+  her dots. Three tones: dark, pink, and the
+  brightest parts nearly white */
+const hist = new Uint32Array(256);
+function drawFrame(lum, cy, k) {
+  if (!lum) return;
+  const w = FW,
+    h = FH,
+    n = lum.length;
+  hist.fill(0);
+  for (let i = 0; i < n; i++)
+    hist[lum[i]]++;
+  let lo = 0,
+    hi = 255,
+    a = 0;
+  for (
+    ;
+    lo < 255 && (a += hist[lo]) < n * 0.03;
+    lo++
+  );
+  a = 0;
+  for (
+    ;
+    hi > 0 && (a += hist[hi]) < n * 0.03;
+    hi--
+  );
+  const span = Math.max(24, hi - lo);
   const o = dimx.createImageData(w, h),
-    d = im.data,
     q = o.data;
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
-      const p = (j * w + i) * 4,
+      const p = j * w + i,
         l = Math.pow(
-          (d[p] * 0.3 +
-d[p + 1] * 0.59 +
-d[p + 2] * 0.11) /
-255,
-          0.85
+          clamp((lum[p] - lo) / span, 0, 1),
+          0.9
         ),
         th =
           (BAYER[(j & 3) * 4 + (i & 3)] +
 0.5) /
-          16;
-      if (l > th) {
-        const hot = l > 0.82;
-        q[p] = 255;
-        q[p + 1] = hot ? 196 : 46;
-        q[p + 2] = hot ? 226 : 142;
+          16,
+        x = p * 4;
+      if (l > 0.62 + th * 0.38) {
+        q[x] = 255;
+        q[x + 1] = 196;
+        q[x + 2] = 226;
+      } else if (l > th * 0.62) {
+        q[x] = 255;
+        q[x + 1] = 46;
+        q[x + 2] = 142;
       } else {
-        q[p] = 5;
-        q[p + 1] = 0;
-        q[p + 2] = 6;
+        q[x] = 5;
+        q[x + 1] = 0;
+        q[x + 2] = 6;
       }
-      q[p + 3] = 255;
+      q[x + 3] = 255;
     }
   dimx.putImageData(o, 0, 0);
   const sc = Math.max(
       1,
       Math.floor(
         Math.min(
-          (S.Wb * 0.95) / w,
-          (S.Hb * 0.5) / h
+          (S.Wb * 0.92) / w,
+          (S.Hb * 0.58) / h
         ) * (k || 1)
       )
     ),
     W2 = w * sc * S.s,
     H2 = h * sc * S.s;
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = C.bg;
-  ctx.fillRect(
-    snap((S.W - W2) / 2 - S.s * 2),
-    snap(S.H * cy - H2 / 2 - S.s * 2),
-    W2 + S.s * 4,
-    H2 + S.s * 4
-  );
   ctx.drawImage(
     dimg,
     snap((S.W - W2) / 2),

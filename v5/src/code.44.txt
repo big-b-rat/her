@@ -62,12 +62,33 @@ const YOU = [
         ? 'there'
         : 'none')
 ];
-const LINKNAMES = [
-  'remember',
-  'leaveNote',
-  'openCam',
-  'pickMoment',
-  'rewind'
+/* things she can do to the browser you're
+  in. Each is one press away, and says so */
+const ACTS = [
+  {
+    name: 'screen',
+    say: '// I take the whole screen.',
+    call: 'takeTheScreen()',
+    ok: () => canFull()
+  },
+  {
+    name: 'eye',
+    say: '// I take your eye.',
+    call: 'takeYourEye()',
+    ok: () => canLock()
+  },
+  {
+    name: 'buzz',
+    say: '// I touch you back.',
+    call: 'touchYou()',
+    ok: () => canBuzz
+  },
+  {
+    name: 'print',
+    say: '// I print what I have on you.',
+    call: 'printYou()',
+    ok: () => true
+  }
 ];
 async function buildCode() {
   const files = [
@@ -92,11 +113,40 @@ async function buildCode() {
       )
     )
   );
-  const rows = [];
+  const rows = [
+    { t: '// her', kind: 'head' },
+    {
+      t: '// press what is underlined.',
+      kind: 'you'
+    },
+    { t: '', kind: 'blank' }
+  ];
   let since = 0,
     y = 0,
     b = 0,
     inC = false;
+  CODE.links = [];
+  for (const a of ACTS) {
+    if (!safe(a.ok, false)) continue;
+    rows.push({ t: a.say, kind: 'you' });
+    CODE.links.push({
+      name: a.name,
+      i: rows.length,
+      c: 0,
+      len: a.call.length,
+      word: a.call
+    });
+    rows.push(
+      { t: a.call, kind: 'act' },
+      { t: '', kind: 'blank' }
+    );
+  }
+  while (rows.length % CODE.per)
+    rows.push({
+      t: '',
+      kind: 'blank'
+    }); /* her source starts in the next
+      column */
   texts.forEach((src, fi) => {
     if (!src) return;
     rows.push(
@@ -155,27 +205,6 @@ async function buildCode() {
     rows.length / CODE.per
   );
   CODE.w = CODE.ncol * (CODE.cw + CODE.gap);
-  CODE.links = [];
-  for (const name of LINKNAMES) {
-    const i = rows.findIndex(
-      r =>
-        r.kind === 'code' &&
-        (r.t.indexOf(
-          'function ' + name + '('
-        ) === 0 ||
-          r.t.indexOf(
-'async function ' + name + '('
-          ) === 0)
-    );
-    if (i < 0) continue;
-    CODE.links.push({
-      name,
-      i,
-      c: rows[i].t.indexOf(name + '('),
-      len: name.length
-    });
-  }
-  CODE.links.sort((p, q) => p.i - q.i);
   CODE.ready = rows.length > 0;
 }
 const colX = i =>
@@ -202,7 +231,8 @@ function tile(col) {
     if (
       !row ||
       !row.t ||
-      row.kind === 'you'
+      row.kind === 'you' ||
+      row.kind === 'act'
     )
       continue;
     g.fillStyle =
@@ -260,32 +290,26 @@ function overCodeLink(nx, ny) {
 CR.hover.push(
   (x, y) => !!overCodeLink(x, y)
 );
-/* following a link takes you to the next
-  place she keeps something */
+/* pressing one does it. It runs inside your
+  press, which is the only time a browser
+  allows these */
 cv.addEventListener('click', e => {
   const L = overCodeLink(
     e.clientX / innerWidth,
     e.clientY / innerHeight
   );
   if (!L) return;
+  const first = !CODE.visited.has(L.name);
   CODE.visited.add(L.name);
-  const k = CODE.links.indexOf(L),
-    nx =
-      CODE.links[
-        (k + 1) % CODE.links.length
-      ];
-  W.glide = {
-    x: colX(nx.i) + nx.c - 8,
-    y: rowY2(nx.i) - 2
-  };
-  tear(0.35, 240);
-  bus.emit('codeLink', L.name);
+  bus.emit('codeLink', {
+    name: L.name,
+    first
+  });
 });
 function enterCode() {
   W.layer = 'code';
-  const L = CODE.links[0];
-  W.cam.x = L ? colX(L.i) + L.c - 9 : 10;
-  W.cam.y = L ? rowY2(L.i) - 3 : 8;
+  W.cam.x = coarse ? 11 : 16;
+  W.cam.y = 6;
   W.vel.x = W.vel.y = 0;
   W.glide = null;
   clampCam();
@@ -341,17 +365,21 @@ y + BASE
     const v = CODE.visited.has(L.name);
     if (lit) {
       g.fillStyle = v ? C.mid : C.hot;
-      g.fillRect(r.x - 1, r.y, r.w + 2, LB);
-      g.fillStyle = C.bg;
       for (let k = 0; k < L.len; k++)
         g.fillText(
-          L.name[k],
+          L.word[k],
           r.x + k * CB,
           r.y + BASE
         );
+      g.fillRect(
+        r.x,
+        r.y + BASE + 2,
+        r.w,
+        1
+      );
     } else {
       const a = g.globalAlpha;
-      g.globalAlpha = v ? 0.2 : 0.5;
+      g.globalAlpha = v ? 0.25 : 0.7;
       g.fillStyle = C.ink;
       g.fillRect(
         r.x,

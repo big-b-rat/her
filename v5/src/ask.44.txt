@@ -8,19 +8,27 @@ const YN_X = coarse
     : { yes: 0.38, no: 0.62 },
   ynY = () =>
     ST.mirrorOff
-      ? 0.88
+      ? 0.9
       : 0.6; /* below your face, when your
         face is there */
+const YN_L = { yes: 'yes', no: 'no' };
 function ynAt(nx, ny) {
   if (
     Math.abs(ny - ynY()) >
-    (coarse ? 0.09 : 0.06)
+    (coarse ? 0.07 : 0.06)
   )
     return null;
-  const hw = coarse ? 0.2 : 0.07;
-  return Math.abs(nx - YN_X.yes) < hw
+  const L =
+      (ASK.ui && ASK.ui.labels) || YN_L,
+    hw = w =>
+      Math.max(
+        coarse ? 0.16 : 0.06,
+        (L[w].length * S.cw) / S.W / 2 +
+          0.025
+      );
+  return Math.abs(nx - YN_X.yes) < hw('yes')
     ? 'yes'
-    : Math.abs(nx - YN_X.no) < hw
+    : Math.abs(nx - YN_X.no) < hw('no')
       ? 'no'
       : null;
 }
@@ -67,7 +75,9 @@ async function choose(key, beats, kind, o) {
     over: null,
     done: undefined,
     track: [],
-    pts: []
+    pts: [],
+    labels: o.labels || null,
+    head: o.head || null
   };
   ASK.ui = ui;
   moveCur();
@@ -181,6 +191,7 @@ async function choose(key, beats, kind, o) {
     track: ui.track,
     pts: ui.pts
   };
+  e.labels = ui.labels;
   ASK.log.push(e);
   await new Promise(r =>
     setTimeout(
@@ -207,39 +218,114 @@ const askScale = (key, beats, o) =>
   choose(key, beats, 'sc', o);
 
 /* ---------- drawing them (and drawing them
-  again, later, as they were) ---------- */
-function word(str, nx, ny, col, on, pad) {
+  again, later, as they were). Links, like
+  any other: underlined, and lit when you're
+  on them ---------- */
+function word(str, nx, ny, col, on) {
   const x =
       nx * S.W - (str.length * S.cw) / 2,
-    y = ny * S.H,
-    p =
-      (pad === undefined ? 1 : pad) * S.cw;
-  ctx.fillStyle = on ? col : C.bg;
-  ctx.fillRect(
-    snap(x - p),
-    snap(y - S.lh * 0.78),
-    snap(str.length * S.cw + p * 2),
-    snap(S.lh * 1.15)
-  );
-  text(str, x, y, { col: on ? C.bg : col });
-  if (!on) {
+    y = ny * S.H;
+  if (on) {
     ctx.fillStyle = col;
     ctx.fillRect(
-      snap(x),
-      snap(y + S.s * 2),
-      snap(str.length * S.cw),
-      S.s
+      snap(x - S.cw * 0.5),
+      snap(y - S.lh * 0.78),
+      snap(str.length * S.cw + S.cw),
+      snap(S.lh * 1.12)
     );
+    text(str, x, y, { col: C.bg });
+    return;
   }
+  ctx.fillStyle = C.bg;
+  for (let k = 0; k < str.length; k++)
+    if (str[k] !== ' ')
+      for (const [dx, dy] of HALO)
+        ctx.fillText(
+          str[k],
+          snap(x + k * S.cw + dx * S.s),
+          snap(y + dy * S.s)
+        );
+  text(str, x, y, { col });
+  ctx.fillStyle = col;
+  ctx.fillRect(
+    snap(x),
+    snap(y + S.s * 2),
+    snap(str.length * S.cw),
+    S.s
+  );
 }
-function drawYN(over, done, y) {
+/* sometimes she asks the way a browser asks
+  */
+function drawHead(head, y) {
+  const w =
+      Math.max(
+        ...head.map(h => h.length),
+        22
+      ) *
+        S.cw +
+      S.cw * 2,
+    x = (S.W - w) / 2,
+    top =
+      y * S.H - S.lh * (head.length + 1.2),
+    h = S.lh * (head.length + 2.7);
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(
+    snap(x),
+    snap(top),
+    snap(w),
+    snap(h)
+  );
+  ctx.fillStyle = C.mid;
+  ctx.fillRect(
+    snap(x),
+    snap(top),
+    snap(w),
+    S.s
+  );
+  ctx.fillRect(
+    snap(x),
+    snap(top + h - S.s),
+    snap(w),
+    S.s
+  );
+  ctx.fillRect(
+    snap(x),
+    snap(top),
+    S.s,
+    snap(h)
+  );
+  ctx.fillRect(
+    snap(x + w - S.s),
+    snap(top),
+    S.s,
+    snap(h)
+  );
+  head.forEach((t, i) =>
+    text(
+      t,
+      x + S.cw,
+      top + S.lh * (i + 0.95),
+      { col: i ? C.ink : C.mid }
+    )
+  );
+}
+function drawYN(
+  over,
+  done,
+  y,
+  labels,
+  head
+) {
+  const L = labels || YN_L,
+    yy = y || ynY();
+  if (head) drawHead(head, yy);
   for (const w of ['yes', 'no']) {
     if (done !== undefined && done !== w)
       continue;
     word(
-      w,
+      L[w],
       YN_X[w],
-      y || ynY(),
+      yy,
       done === w ? C.hot : C.ink,
       over === w || done === w
     );
@@ -254,8 +340,7 @@ function drawScale(n, done) {
       SC_X0 + (k - 1) * SC_DX,
       SC_Y,
       done === k ? C.hot : C.ink,
-      k === n || done === k,
-      coarse ? 0.2 : 0.6
+      k === n || done === k
     );
   }
 }
@@ -263,7 +348,13 @@ S.layers.push(() => {
   const u = ASK.ui;
   if (!u || CR.replay) return;
   if (u.kind === 'yn')
-    drawYN(u.over, u.done);
+    drawYN(
+      u.over,
+      u.done,
+      0,
+      u.labels,
+      u.head
+    );
   else drawScale(u.over, u.done);
 });
 /* what a track said at a moment; where your

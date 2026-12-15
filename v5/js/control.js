@@ -1,5 +1,6 @@
-/* the thing in your hand. Vibration is another kind of sound. Android only; elsewhere this does nothing */
+/* the thing in your hand, and your hand */
 'use strict';
+/* vibration is another kind of sound. Android only; elsewhere this does nothing */
 const canBuzz = !!(navigator.vibrate) && coarse;
 const BUZZ = {
   tick: [8],
@@ -10,5 +11,12 @@ const BUZZ = {
   glitch: [14, 34, 9, 52, 22],
 };
 function buzz(k) { if (!canBuzz || document.hidden) return; try { navigator.vibrate(BUZZ[k] || k); } catch (e) {} }
+/* she takes your mouse. The browser itself tells you how to get it back. While she has it, she moves it: a slow circle */
+const canLock = () => !coarse && !!cv.requestPointerLock;
+let lockT = 0;
+function lockHand() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { lockT = now(); CR.held = true; curEl.classList.add('held'); const c = { x: CR.me ? CR.me.x : .5, y: CR.me ? CR.me.y : .5 };
+    const step = () => { if (!document.pointerLockElement) return; const k = (now() - lockT) / 1000, r = Math.min(1, k / 1.5); CR.me = { x: c.x + Math.sin(k * 1.1) * .08 * r, y: c.y + (1 - Math.cos(k * 1.1)) * .07 * r }; moveCur(); requestAnimationFrame(step); }; step(); bus.emit('locked'); }
+  else { giveEye(); bus.emit('unlocked', now() - lockT); } });
 /* every pixel of this window */
 const pxMine = () => Math.round(innerWidth * innerHeight * devicePixelRatio * devicePixelRatio);

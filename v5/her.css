@@ -7,7 +7,10 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 #cv.noc { cursor: none; }
 html, body, #cv { cursor: none; }
 /* your cursor: drawn by her, moved by you, the instant you move */
-#cur { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 5; pointer-events: none; opacity: 0; background-repeat: no-repeat; image-rendering: pixelated; image-rendering: crisp-edges; will-change: transform; filter: drop-shadow(0 0 3px rgba(255, 46, 142, .75)) drop-shadow(0 0 9px rgba(255, 46, 142, .3)); }
+#cur { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 5; pointer-events: none; opacity: 0; background-repeat: no-repeat; image-rendering: pixelated; image-rendering: crisp-edges; will-change: transform;
+  /* through the same tube as everything else: a little soft, a glow, and the scanlines, which stay where the screen's are */
+  filter: blur(.55px) drop-shadow(0 0 2px rgba(255, 46, 142, .9)) drop-shadow(0 0 10px rgba(255, 46, 142, .45));
+  -webkit-mask-image: repeating-linear-gradient(to bottom, #000 0, #000 58%, rgba(0, 0, 0, .42) 58%, rgba(0, 0, 0, .42) 100%); mask-image: repeating-linear-gradient(to bottom, #000 0, #000 58%, rgba(0, 0, 0, .42) 58%, rgba(0, 0, 0, .42) 100%); }
 @media (pointer: coarse) { #cur { display: none; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ti { position: fixed; left: 50%; bottom: 40%; width: 2px; height: 2px; opacity: 0; border: 0; padding: 0; font-size: 16px; background: transparent; color: transparent; caret-color: transparent; }
@@ -16,3 +19,9 @@ html, body, #cv { cursor: none; }
 .foot.on { opacity: 1; pointer-events: auto; }
 .foot button { font: 18px/1 'VT323', monospace; color: var(--dim); background: none; border: 0; padding: 6px 2px; letter-spacing: .04em; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .foot button:focus-visible { outline: 1px solid var(--ink); color: var(--ink); }
+
+#print { display: none; }
+@media print { html, body { background: #fff; overflow: visible; height: auto; } #cv, #cur, .foot, .ti, .sr, video { display: none !important; }
+  #print { display: block; font: 13pt/1.5 ui-monospace, Menlo, Consolas, monospace; color: #000; padding: 12mm; } #print h1 { font-size: 28pt; margin: 0 0 4mm; } #print li { margin: 0 0 1.5mm; } #print .small { font-size: 8pt; line-height: 1.35; margin-top: 10mm; max-width: 110mm; } }
+
+#cur.held { filter: blur(.55px) brightness(1.9) drop-shadow(0 0 3px rgba(255, 196, 226, 1)) drop-shadow(0 0 14px rgba(255, 46, 142, .8)); }

@@ -27,7 +27,7 @@ const rowY = j => j * S.lh;
 
 function resize() {
   S.W = innerWidth; S.H = innerHeight;
-  S.s = S.W < 600 ? S.W / 142 : clamp(S.H / 225, 3, 5.5);
+  S.s = S.W < 600 ? S.W / 184 : clamp(S.H / 225, 3, 5.5);
   S.F = FB * S.s; S.cw = CB * S.s; S.lh = LB * S.s; S.fF = S.F; S.fcw = S.cw; S.flh = S.lh; S.px = S.s;
   S.Wb = Math.ceil(S.W / S.s); S.Hb = Math.ceil(S.H / S.s); buf.width = S.Wb; buf.height = S.Hb;
   S.N = Math.ceil(S.Hb / LB); S.cols = Math.floor(S.Wb / CB);
@@ -115,12 +115,13 @@ function dissolve(L) { S.lines = S.lines.filter(x => x !== L); }
 function pinLine(L) { if (!L || !L.live) return; L.live = false; L.ox = S.cam.x; L.oy = S.cam.y; }
 function settleLines() { S.lines.forEach(L => { pinLine(L); if (L.world && L.beats.some(b => b.shown)) { S.past.push(L); if (S.past.length > 40) S.past.shift(); } }); S.lines = []; }
 function clearLines() { settleLines(); }
+const HALO = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1], [-2, 0], [2, 0], [0, 2]];
 function drawLineAt(L, ox, oy, past) {
   let r = L.row;
   for (const b of L.beats) { if (!b.shown) continue;
     for (const row of b.chars) { const y = rowY(r) + BASE * S.s + oy; if (y < -S.lh || y > S.H + S.lh) { r++; continue; } let x = S.mx + ox;
-      /* her words sit on the dark: hands pass behind them, never through */
-      const shown = row.filter(ch => ch.at >= 0).length; if (shown && !past) { ctx.fillStyle = C.bg; ctx.fillRect(snap(x - S.cw * .5), snap(rowY(r) + oy), snap(row.length * S.cw + S.cw), snap(S.lh)); }
+      /* her words keep a thin edge of dark around each letter, so they read over anything without a box behind them */
+      if (!past) { ctx.fillStyle = C.bg; let hx = x; for (const ch of row) { if (ch.c !== ' ' && ch.at >= 0 && S.t >= ch.at) for (const [dx, dy] of HALO) glyph(ch.c, hx + dx * S.s, y + dy * S.s); hx += S.cw; } }
       for (const ch of row) { if (ch.c !== ' ' && ch.at >= 0) {
           if (past) { ctx.fillStyle = C.dim; glyph(ch.c, x, y); }
           else if (S.t < ch.at) { ctx.fillStyle = C.mid; glyph(GLY[(Math.random() * GLY.length) | 0], x, y); }
