@@ -15,6 +15,9 @@ const once = k => { if (ST.said[k]) return false; ST.said[k] = true; return true
 [ID, ua, tz, langs, screen.width + 'x' + screen.height, 'dpr ' + devicePixelRatio, nav.hardwareConcurrency && nav.hardwareConcurrency + ' cores', cSig, VISIT + ' visit', new Date().toString().slice(0, 24)].forEach(fileAdd);
 S.status = false; S.hidePast = true;
 const voiceName = () => V.voice ? V.voice.name.replace(/\s*\(.*\)\s*/g, '').replace(/\s+-\s+.*$/, '').replace(/\s+Online.*$/, '').trim() : '';
+/* a person's name, if the voice has one (Samantha, Zira, Aria). Android voices are labels like "English United States": those get none */
+const LANGW = /^(English|Deutsch|Français|Francais|Español|Espanol|Italiano|Português|Portugues|Nederlands|Hindi|Polski|Svenska|Dansk|Norsk|Suomi|Türkçe|Turkish|Russian|Chinese|Japanese|Korean|Arabic|Bangla|Bengali|Tamil|Telugu|Marathi|Gujarati|Kannada|Malayalam|Urdu|Default|Female|Male|Voice)$/i;
+const personName = () => { const n = voiceName().replace(/^(Microsoft|Google|Apple|Samsung)\s+/i, ''); return /^[A-Z][a-z]+$/.test(n) && !LANGW.test(n) ? n : ''; };
 const F = ms => FAST ? Math.min(ms, 350) : ms;
 const pause = ms => new Promise(r => setTimeout(r, F(ms)));
 /* her timing. sink: nothing, so what she said can land. gap: the same, and then she'd rather start while you're moving */
@@ -97,8 +100,8 @@ async function you() {
 }
 async function device1() { const o = nextObs(['tabs', 'data', 'battery', 'lowpower', 'screens', 'priv']); if (!o) return false; await say(o.l, { viz: o.viz }); vizOff(o.viz); setLight(.66, true); return true; }
 async function voice() {
-  const n = voicesNow().length, nm = voiceName(); if (n < 2) return;
-  await tell('She used your ' + device + '’s own voice.', ['Your ' + device + ' has ' + (n < 100 ? words(n) : n0(n)) + ' voices.', 'This is one of them.'].concat(nm ? ['It’s called ' + nm + '.'] : []), { know: 1, viz: 'voices' });
+  const n = voicesNow().length, nm = personName(); if (n < 2) return;
+  await tell('She used your ' + device + '’s own voice.', ['Your ' + device + ' has ' + (n < 100 ? words(n) : n0(n)) + ' voices.', 'This is one of them.'].concat(nm ? ['It’s called ' + nm + '.'] : ['It came without a name.', 'I call it Samantha.']), { know: 1, viz: 'voices' });
   setLight(.56, true);
 }
 
